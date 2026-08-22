@@ -1,0 +1,37 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# --- Virtual environment (rebuilt from requirements.txt, never committed) ---
+.venv/
+venv/
+
+# --- Secrets and local config ---
+.env
+.env.*
+!.env.example
+
+# --- Local databases (testbed data is disposable and seeded on startup) ---
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Scanner output: evidence, reports, logs ---
+/reports/
+/evidence/
+*.log
+
+# --- Frontend / dashboard (Module 3) ---
+node_modules/
+dist/
+build/
+.next/
+
+# --- Editors and OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
