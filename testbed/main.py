@@ -13,6 +13,7 @@ service on a public network or with real user data.
 from fastapi import FastAPI
 
 from testbed.auth import router as auth_router
+from testbed.vulnerable import router as vulnerable_router
 
 app = FastAPI(
     title="Vulnerable API Testbed",
@@ -24,6 +25,7 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
+app.include_router(vulnerable_router)
 
 
 @app.get("/health", tags=["system"])
