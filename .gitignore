@@ -35,3 +35,5 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+# Scanner output
+results/
