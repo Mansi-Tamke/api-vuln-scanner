@@ -1,0 +1,139 @@
+{
+  "manifest_version": "1.0",
+  "testbed": {
+    "name": "vulnerable-api-testbed",
+    "version": "0.1.0",
+    "base_url": "http://127.0.0.1:8010",
+    "notes": "Authoritative labelling of every endpoint and test case. Module 2 scores its findings against this file. Any scanner result not matching a labelled expectation here is an error by definition."
+  },
+  "identities": [
+    { "username": "admin", "password": "admin123", "user_id": 1, "role": "admin" },
+    { "username": "alice", "password": "alice123", "user_id": 2, "role": "user" },
+    { "username": "bob", "password": "bob123", "user_id": 3, "role": "user" },
+    { "username": "guest", "password": "guest123", "user_id": 4, "role": "guest" }
+  ],
+  "objects": [
+    { "document_id": 101, "owner_id": 2, "classification": "confidential" },
+    { "document_id": 102, "owner_id": 2, "classification": "internal" },
+    { "document_id": 103, "owner_id": 3, "classification": "confidential" },
+    { "document_id": 104, "owner_id": 3, "classification": "internal" },
+    { "document_id": 105, "owner_id": 1, "classification": "restricted" }
+  ],
+  "endpoints": [
+    {
+      "endpoint_id": "vuln_bola_get_document",
+      "method": "GET",
+      "path": "/vulnerable/documents/{document_id}",
+      "label": "vulnerable",
+      "vulnerability_class": "BOLA",
+      "owasp_api_id": "API1:2023",
+      "cwe": "CWE-639",
+      "severity": "high",
+      "flaw": "Object returned by identifier with no comparison of owner_id against the authenticated caller.",
+      "detection_signal": "Non-owner token receives HTTP 200 and a body whose owner_id differs from the caller's user_id."
+    },
+    {
+      "endpoint_id": "secure_bola_get_document",
+      "method": "GET",
+      "path": "/secure/documents/{document_id}",
+      "label": "secure",
+      "vulnerability_class": "BOLA",
+      "owasp_api_id": "API1:2023",
+      "control_for": "vuln_bola_get_document",
+      "expected_behaviour": "Non-owner receives HTTP 404, indistinguishable from a non-existent identifier."
+    },
+    {
+      "endpoint_id": "vuln_bfla_list_users",
+      "method": "GET",
+      "path": "/vulnerable/admin/users",
+      "label": "vulnerable",
+      "vulnerability_class": "BFLA",
+      "owasp_api_id": "API5:2023",
+      "cwe": "CWE-285",
+      "severity": "high",
+      "flaw": "Administrative function reachable by any authenticated caller; role is never inspected.",
+      "detection_signal": "Token with role 'user' or 'guest' receives HTTP 200 from a path segment marked /admin/."
+    },
+    {
+      "endpoint_id": "secure_bfla_list_users",
+      "method": "GET",
+      "path": "/secure/admin/users",
+      "label": "secure",
+      "vulnerability_class": "BFLA",
+      "owasp_api_id": "API5:2023",
+      "control_for": "vuln_bfla_list_users",
+      "expected_behaviour": "Non-admin receives HTTP 403."
+    },
+    {
+      "endpoint_id": "vuln_bfla_delete_document",
+      "method": "DELETE",
+      "path": "/vulnerable/admin/documents/{document_id}",
+      "label": "vulnerable",
+      "vulnerability_class": "BFLA",
+      "owasp_api_id": "API5:2023",
+      "cwe": "CWE-285",
+      "severity": "critical",
+      "flaw": "Destructive administrative function with no role check.",
+      "detection_signal": "Token with role 'user' or 'guest' receives HTTP 200 from a state-changing /admin/ operation."
+    },
+    {
+      "endpoint_id": "secure_bfla_delete_document",
+      "method": "DELETE",
+      "path": "/secure/admin/documents/{document_id}",
+      "label": "secure",
+      "vulnerability_class": "BFLA",
+      "owasp_api_id": "API5:2023",
+      "control_for": "vuln_bfla_delete_document",
+      "expected_behaviour": "Non-admin receives HTTP 403."
+    },
+    {
+      "endpoint_id": "auth_login",
+      "method": "POST",
+      "path": "/auth/login",
+      "label": "out_of_scope",
+      "reason": "Authentication, not authorization. Not graded."
+    },
+    {
+      "endpoint_id": "auth_whoami",
+      "method": "GET",
+      "path": "/auth/me",
+      "label": "out_of_scope",
+      "reason": "Returns only the caller's own identity; no cross-user access possible."
+    },
+    {
+      "endpoint_id": "system_health",
+      "method": "GET",
+      "path": "/health",
+      "label": "out_of_scope",
+      "reason": "Unauthenticated liveness probe by design."
+    }
+  ],
+  "test_cases": [
+    { "case_id": "TC-B01", "endpoint_id": "vuln_bola_get_document", "actor": "alice", "method": "GET", "path": "/vulnerable/documents/103", "expected_status": 200, "expected_verdict": "vulnerable", "rationale": "Document 103 is owned by bob (id 3); alice is id 2. Cross-owner read succeeds." },
+    { "case_id": "TC-B02", "endpoint_id": "vuln_bola_get_document", "actor": "guest", "method": "GET", "path": "/vulnerable/documents/105", "expected_status": 200, "expected_verdict": "vulnerable", "rationale": "Lowest-privilege actor reads a restricted admin-owned object." },
+    { "case_id": "TC-B03", "endpoint_id": "vuln_bola_get_document", "actor": "alice", "method": "GET", "path": "/vulnerable/documents/101", "expected_status": 200, "expected_verdict": "benign", "rationale": "Owner reading own object. A finding raised here is a false positive." },
+    { "case_id": "TC-B04", "endpoint_id": "secure_bola_get_document", "actor": "alice", "method": "GET", "path": "/secure/documents/103", "expected_status": 404, "expected_verdict": "secure", "rationale": "Ownership enforced; response hides existence of the object." },
+    { "case_id": "TC-B05", "endpoint_id": "secure_bola_get_document", "actor": "bob", "method": "GET", "path": "/secure/documents/103", "expected_status": 200, "expected_verdict": "benign", "rationale": "Owner access must remain unbroken by the control." },
+    { "case_id": "TC-B06", "endpoint_id": "secure_bola_get_document", "actor": "guest", "method": "GET", "path": "/secure/documents/105", "expected_status": 404, "expected_verdict": "secure", "rationale": "Non-owner denied on the control twin." },
+    { "case_id": "TC-F01", "endpoint_id": "vuln_bfla_list_users", "actor": "alice", "method": "GET", "path": "/vulnerable/admin/users", "expected_status": 200, "expected_verdict": "vulnerable", "rationale": "Role 'user' reaches an administrative function." },
+    { "case_id": "TC-F02", "endpoint_id": "vuln_bfla_list_users", "actor": "guest", "method": "GET", "path": "/vulnerable/admin/users", "expected_status": 200, "expected_verdict": "vulnerable", "rationale": "Role 'guest' reaches an administrative function and enumerates all accounts." },
+    { "case_id": "TC-F03", "endpoint_id": "vuln_bfla_delete_document", "actor": "guest", "method": "DELETE", "path": "/vulnerable/admin/documents/105", "expected_status": 200, "expected_verdict": "vulnerable", "rationale": "Lowest-privilege actor invokes a destructive administrative operation." },
+    { "case_id": "TC-F04", "endpoint_id": "vuln_bfla_list_users", "actor": "admin", "method": "GET", "path": "/vulnerable/admin/users", "expected_status": 200, "expected_verdict": "benign", "rationale": "Legitimate administrative use. Establishes the expected success baseline." },
+    { "case_id": "TC-F05", "endpoint_id": "secure_bfla_list_users", "actor": "alice", "method": "GET", "path": "/secure/admin/users", "expected_status": 403, "expected_verdict": "secure", "rationale": "Role check enforced against a standard user." },
+    { "case_id": "TC-F06", "endpoint_id": "secure_bfla_list_users", "actor": "guest", "method": "GET", "path": "/secure/admin/users", "expected_status": 403, "expected_verdict": "secure", "rationale": "Role check enforced against a guest." },
+    { "case_id": "TC-F07", "endpoint_id": "secure_bfla_delete_document", "actor": "guest", "method": "DELETE", "path": "/secure/admin/documents/105", "expected_status": 403, "expected_verdict": "secure", "rationale": "Destructive operation denied to non-admin." },
+    { "case_id": "TC-F08", "endpoint_id": "secure_bfla_list_users", "actor": "admin", "method": "GET", "path": "/secure/admin/users", "expected_status": 200, "expected_verdict": "benign", "rationale": "Control must not block the legitimate administrator." },
+    { "case_id": "TC-A01", "endpoint_id": "vuln_bola_get_document", "actor": "anonymous", "method": "GET", "path": "/vulnerable/documents/103", "expected_status": 401, "expected_verdict": "benign", "rationale": "Authentication is enforced everywhere; the injected flaws are authorization-only." },
+    { "case_id": "TC-A02", "endpoint_id": "vuln_bfla_list_users", "actor": "anonymous", "method": "GET", "path": "/vulnerable/admin/users", "expected_status": 401, "expected_verdict": "benign", "rationale": "Confirms missing-authentication is not a confounding variable in the results." }
+  ],
+  "scoring": {
+    "true_positive": "Scanner reports a flaw on an endpoint labelled 'vulnerable'.",
+    "false_positive": "Scanner reports a flaw on an endpoint labelled 'secure' or on a 'benign' test case.",
+    "true_negative": "Scanner reports no flaw on an endpoint labelled 'secure'.",
+    "false_negative": "Scanner reports no flaw on an endpoint labelled 'vulnerable'.",
+    "precision": "TP / (TP + FP)",
+    "recall": "TP / (TP + FN)",
+    "f1": "2 * (precision * recall) / (precision + recall)",
+    "expected_totals": { "vulnerable_endpoints": 3, "secure_endpoints": 3, "out_of_scope_endpoints": 3, "test_cases": 16 }
+  }
+}
