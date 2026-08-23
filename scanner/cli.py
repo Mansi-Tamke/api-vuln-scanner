@@ -8,11 +8,14 @@ from collections.abc import Sequence
 
 from scanner import __version__
 from scanner.config import ConfigError, ScannerConfig, load_config
+from scanner.evidence import EvidenceLog
+from scanner.http_client import HttpClient, HttpResult
 
 DEFAULT_CONFIG = "scanner.toml"
 
 EXIT_OK = 0
 EXIT_CONFIG_ERROR = 2
+EXIT_TARGET_UNREACHABLE = 3
 
 
 def cmd_check_config(args: argparse.Namespace) -> int:
@@ -20,6 +23,19 @@ def cmd_check_config(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     print_summary(config)
     return EXIT_OK
+
+
+def cmd_probe(args: argparse.Namespace) -> int:
+    """Send a single request to the target to confirm connectivity."""
+    config = load_config(args.config)
+    url = config.target.url(args.path)
+
+    with EvidenceLog.create(config.scan.output_dir, prefix="probe") as evidence:
+        with HttpClient(config.scan, evidence) as client:
+            result = client.get(url, label="probe")
+        print_probe_result(result, evidence)
+
+    return EXIT_OK if result.reached_target else EXIT_TARGET_UNREACHABLE
 
 
 def print_summary(config: ScannerConfig) -> None:
@@ -36,6 +52,21 @@ def print_summary(config: ScannerConfig) -> None:
     print(f"  Identities  : {len(config.identities)}")
     for identity in config.identities:
         print(f"    - {identity.name} (role={identity.role}, user_id={identity.user_id})")
+
+
+def print_probe_result(result: HttpResult, evidence: EvidenceLog) -> None:
+    """Print the outcome of a single probe."""
+    print(f"probe {result.method} {result.url}")
+    if result.reached_target:
+        print(f"  Status       : {result.status_code}")
+    else:
+        print("  Status       : unreachable")
+        print(f"  Error        : {result.error}")
+    print(f"  Time         : {result.elapsed_ms:.1f} ms")
+    print(f"  Attempts     : {result.attempts}")
+    print(f"  Body bytes   : {len(result.body)}")
+    print(f"  Evidence id  : {result.evidence_id}")
+    print(f"  Evidence log : {evidence.path}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -66,6 +97,24 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Path to the TOML configuration file (default: {DEFAULT_CONFIG}).",
     )
     check.set_defaults(handler=cmd_check_config)
+
+    probe = subparsers.add_parser(
+        "probe",
+        help="Send one request to the target and record it as evidence.",
+    )
+    probe.add_argument(
+        "-c",
+        "--config",
+        default=DEFAULT_CONFIG,
+        help=f"Path to the TOML configuration file (default: {DEFAULT_CONFIG}).",
+    )
+    probe.add_argument(
+        "-p",
+        "--path",
+        default="/health",
+        help="Path on the target to request (default: /health).",
+    )
+    probe.set_defaults(handler=cmd_probe)
 
     return parser
 
