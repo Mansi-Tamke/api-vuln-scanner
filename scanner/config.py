@@ -61,6 +61,22 @@ class TargetConfig:
 
 
 @dataclass(frozen=True)
+class AuthConfig:
+    """How the target's login endpoint and token scheme behave."""
+
+    username_field: str
+    password_field: str
+    token_field: str
+    header_name: str
+    header_template: str
+    verify_path: str | None
+
+    def header(self, token: str) -> dict[str, str]:
+        """Build the request header that carries a token."""
+        return {self.header_name: self.header_template.format(token=token)}
+
+
+@dataclass(frozen=True)
 class ScanConfig:
     """How the scanner should behave while probing the target."""
 
@@ -76,6 +92,7 @@ class ScannerConfig:
 
     source_path: Path
     target: TargetConfig
+    auth: AuthConfig
     scan: ScanConfig
     identities: tuple[Identity, ...]
 
@@ -107,6 +124,18 @@ def _require_text(table: dict[str, Any], key: str, section: str, source: Path) -
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{source}: [{section}] key '{key}' must be a non-empty string")
     return value.strip()
+
+
+def _optional_text(
+    table: dict[str, Any], key: str, section: str, source: Path
+) -> str | None:
+    """Read an optional string setting. Empty or absent both mean None."""
+    value = table.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ConfigError(f"{source}: [{section}] key '{key}' must be a string")
+    return value.strip() or None
 
 
 def _require_number(
@@ -146,6 +175,29 @@ def _load_target(data: dict[str, Any], source: Path) -> TargetConfig:
         base_url=base_url,
         openapi_path=_require_text(table, "openapi_path", "target", source),
         login_path=_require_text(table, "login_path", "target", source),
+    )
+
+
+def _load_auth(data: dict[str, Any], source: Path) -> AuthConfig:
+    table = _require_table(data, "auth", source)
+
+    header_template = _require_text(table, "header_template", "auth", source)
+    if "{token}" not in header_template:
+        raise ConfigError(
+            f"{source}: [auth] key 'header_template' must contain the placeholder {{token}}"
+        )
+
+    verify_path = _optional_text(table, "verify_path", "auth", source)
+    if verify_path is not None and not verify_path.startswith("/"):
+        raise ConfigError(f"{source}: [auth] key 'verify_path' must start with '/'")
+
+    return AuthConfig(
+        username_field=_require_text(table, "username_field", "auth", source),
+        password_field=_require_text(table, "password_field", "auth", source),
+        token_field=_require_text(table, "token_field", "auth", source),
+        header_name=_require_text(table, "header_name", "auth", source),
+        header_template=header_template,
+        verify_path=verify_path,
     )
 
 
@@ -221,6 +273,7 @@ def load_config(path: str | Path) -> ScannerConfig:
     return ScannerConfig(
         source_path=source,
         target=_load_target(data, source),
+        auth=_load_auth(data, source),
         scan=_load_scan(data, source),
         identities=_load_identities(data, source),
     )

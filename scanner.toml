@@ -6,6 +6,20 @@ base_url = "http://127.0.0.1:8010"
 openapi_path = "/openapi.json"
 login_path = "/auth/login"
 
+[auth]
+# Field names the login endpoint expects in its JSON body.
+username_field = "username"
+password_field = "password"
+# Field to read the token from in the login response.
+# "auto" tries access_token, accessToken, token, jwt, id_token.
+token_field = "auto"
+# How the token is attached to later requests.
+header_name = "Authorization"
+header_template = "Bearer {token}"
+# Optional: an endpoint that requires a valid token. Used to prove each token
+# works, and to run the anonymous negative control. Leave "" to skip.
+verify_path = ""
+
 [scan]
 request_timeout = 10.0
 delay_between_requests = 0.05

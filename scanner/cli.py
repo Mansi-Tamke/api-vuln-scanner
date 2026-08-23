@@ -7,6 +7,7 @@ import sys
 from collections.abc import Sequence
 
 from scanner import __version__
+from scanner.auth import AuthManager, AuthResult
 from scanner.config import ConfigError, ScannerConfig, load_config
 from scanner.evidence import EvidenceLog
 from scanner.http_client import HttpClient, HttpResult
@@ -16,6 +17,17 @@ DEFAULT_CONFIG = "scanner.toml"
 EXIT_OK = 0
 EXIT_CONFIG_ERROR = 2
 EXIT_TARGET_UNREACHABLE = 3
+EXIT_AUTH_FAILED = 4
+
+
+def add_config_argument(parser: argparse.ArgumentParser) -> None:
+    """Attach the shared --config option to a subcommand parser."""
+    parser.add_argument(
+        "-c",
+        "--config",
+        default=DEFAULT_CONFIG,
+        help=f"Path to the TOML configuration file (default: {DEFAULT_CONFIG}).",
+    )
 
 
 def cmd_check_config(args: argparse.Namespace) -> int:
@@ -38,6 +50,20 @@ def cmd_probe(args: argparse.Namespace) -> int:
     return EXIT_OK if result.reached_target else EXIT_TARGET_UNREACHABLE
 
 
+def cmd_login(args: argparse.Namespace) -> int:
+    """Authenticate every configured identity and report the outcome."""
+    config = load_config(args.config)
+
+    with EvidenceLog.create(config.scan.output_dir, prefix="login") as evidence:
+        with HttpClient(config.scan, evidence) as client:
+            manager = AuthManager(config, client)
+            result = manager.login_all()
+            anonymous_status = manager.check_anonymous()
+        print_login_result(config, result, anonymous_status, evidence)
+
+    return EXIT_OK if result.ok else EXIT_AUTH_FAILED
+
+
 def print_summary(config: ScannerConfig) -> None:
     """Print the resolved configuration so the operator can sanity-check it."""
     print(f"scanner {__version__} - configuration OK")
@@ -45,6 +71,12 @@ def print_summary(config: ScannerConfig) -> None:
     print(f"  Target      : {config.target.base_url}")
     print(f"  OpenAPI     : {config.target.openapi_url}")
     print(f"  Login       : {config.target.login_url}")
+    print(
+        f"  Credentials : {config.auth.username_field} / {config.auth.password_field}"
+    )
+    print(f"  Token field : {config.auth.token_field}")
+    print(f"  Auth header : {config.auth.header_name}: {config.auth.header_template}")
+    print(f"  Verify path : {config.auth.verify_path or '(not set)'}")
     print(f"  Timeout     : {config.scan.request_timeout}s")
     print(f"  Delay       : {config.scan.delay_between_requests}s")
     print(f"  Retries     : {config.scan.max_retries}")
@@ -69,6 +101,57 @@ def print_probe_result(result: HttpResult, evidence: EvidenceLog) -> None:
     print(f"  Evidence log : {evidence.path}")
 
 
+def print_login_result(
+    config: ScannerConfig,
+    result: AuthResult,
+    anonymous_status: int | None,
+    evidence: EvidenceLog,
+) -> None:
+    """Print one line per identity, then the anonymous control result.
+
+    Token characters are never printed, only their length.
+    """
+    print(f"login POST {config.target.login_url}")
+
+    failures_by_name = {failure.identity.name: failure for failure in result.failures}
+
+    for identity in config.identities:
+        session = result.sessions.get(identity.name)
+        if session is None:
+            failure = failures_by_name[identity.name]
+            print(
+                f"  [FAIL] {identity.name} (role={identity.role}) "
+                f"{failure.reason} [evidence={failure.evidence_id}]"
+            )
+            continue
+
+        if session.verified is None:
+            state = "token acquired, not verified"
+        elif session.verified:
+            state = f"token verified (HTTP {session.verify_status})"
+        else:
+            state = f"TOKEN REJECTED (HTTP {session.verify_status})"
+
+        print(
+            f"  [ok]   {identity.name} (role={identity.role}) "
+            f"{state}, {len(session.token)} chars "
+            f"[evidence={session.login_evidence_id}]"
+        )
+
+    if anonymous_status is None:
+        print("  Anonymous control : skipped (no verify_path configured)")
+    elif anonymous_status in (401, 403):
+        print(f"  Anonymous control : HTTP {anonymous_status} (correctly refused)")
+    else:
+        print(
+            f"  Anonymous control : HTTP {anonymous_status} "
+            "(UNEXPECTED - endpoint may not require authentication)"
+        )
+
+    print(f"  Sessions     : {len(result.sessions)}/{len(config.identities)}")
+    print(f"  Evidence log : {evidence.path}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser and its subcommands."""
     parser = argparse.ArgumentParser(
@@ -90,24 +173,14 @@ def build_parser() -> argparse.ArgumentParser:
         "check-config",
         help="Validate the configuration file and print a summary.",
     )
-    check.add_argument(
-        "-c",
-        "--config",
-        default=DEFAULT_CONFIG,
-        help=f"Path to the TOML configuration file (default: {DEFAULT_CONFIG}).",
-    )
+    add_config_argument(check)
     check.set_defaults(handler=cmd_check_config)
 
     probe = subparsers.add_parser(
         "probe",
         help="Send one request to the target and record it as evidence.",
     )
-    probe.add_argument(
-        "-c",
-        "--config",
-        default=DEFAULT_CONFIG,
-        help=f"Path to the TOML configuration file (default: {DEFAULT_CONFIG}).",
-    )
+    add_config_argument(probe)
     probe.add_argument(
         "-p",
         "--path",
@@ -115,6 +188,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path on the target to request (default: /health).",
     )
     probe.set_defaults(handler=cmd_probe)
+
+    login = subparsers.add_parser(
+        "login",
+        help="Authenticate every configured identity and verify the tokens.",
+    )
+    add_config_argument(login)
+    login.set_defaults(handler=cmd_login)
 
     return parser
 
