@@ -1,0 +1,16 @@
+services:
+  testbed:
+    build: .
+    image: api-vuln-testbed:0.1.0
+    container_name: api-vuln-testbed
+    # 127.0.0.1 prefix is a safety control: the vulnerable API is bound to
+    # loopback only and cannot be reached from other machines on the LAN.
+    ports:
+      - "127.0.0.1:8010:8010"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: "no"

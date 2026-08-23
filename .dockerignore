@@ -1,0 +1,11 @@
+.venv/
+.git/
+.gitignore
+__pycache__/
+*.pyc
+reports/
+evidence/
+*.log
+node_modules/
+.vscode/
+.idea/
