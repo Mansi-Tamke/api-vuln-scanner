@@ -9,8 +9,10 @@ from collections.abc import Sequence
 from scanner import __version__
 from scanner.auth import AuthManager, AuthResult
 from scanner.config import ConfigError, ScannerConfig, load_config
+from scanner.discovery import DiscoveryError, fetch_inventory
 from scanner.evidence import EvidenceLog
 from scanner.http_client import HttpClient, HttpResult
+from scanner.spec import Inventory
 
 DEFAULT_CONFIG = "scanner.toml"
 
@@ -18,6 +20,7 @@ EXIT_OK = 0
 EXIT_CONFIG_ERROR = 2
 EXIT_TARGET_UNREACHABLE = 3
 EXIT_AUTH_FAILED = 4
+EXIT_DISCOVERY_FAILED = 5
 
 
 def add_config_argument(parser: argparse.ArgumentParser) -> None:
@@ -62,6 +65,22 @@ def cmd_login(args: argparse.Namespace) -> int:
         print_login_result(config, result, anonymous_status, evidence)
 
     return EXIT_OK if result.ok else EXIT_AUTH_FAILED
+
+
+def cmd_inventory(args: argparse.Namespace) -> int:
+    """Discover the target's attack surface from its OpenAPI specification."""
+    config = load_config(args.config)
+
+    with EvidenceLog.create(config.scan.output_dir, prefix="inventory") as evidence:
+        with HttpClient(config.scan, evidence) as client:
+            try:
+                inventory = fetch_inventory(config, client)
+            except DiscoveryError as exc:
+                print(f"Discovery error: {exc}", file=sys.stderr)
+                return EXIT_DISCOVERY_FAILED
+        print_inventory(inventory, evidence, verbose=args.verbose)
+
+    return EXIT_OK
 
 
 def print_summary(config: ScannerConfig) -> None:
@@ -152,6 +171,38 @@ def print_login_result(
     print(f"  Evidence log : {evidence.path}")
 
 
+def print_inventory(
+    inventory: Inventory, evidence: EvidenceLog, verbose: bool = False
+) -> None:
+    """Print the discovered operations, grouped by BOLA and BFLA relevance."""
+    print(f"inventory {inventory.title} v{inventory.version}")
+    print(f"  Paths        : {len(inventory.paths())}")
+    print(f"  Operations   : {len(inventory.operations)}")
+    print(f"  With object id : {len(inventory.object_operations)} (BOLA candidates)")
+    print(f"  Without object id : {len(inventory.collection_operations)} (BFLA candidates)")
+
+    print("\n  BOLA candidates (operation names a specific object):")
+    if not inventory.object_operations:
+        print("    (none)")
+    for operation in inventory.object_operations:
+        names = ", ".join(param.name for param in operation.object_id_params)
+        auth = "auth" if operation.requires_auth else "public"
+        print(f"    [{auth}] {operation.key}  ids={names}")
+        if verbose:
+            for name, rule in operation.id_heuristics.items():
+                print(f"        {name}: matched by {rule}")
+
+    print("\n  BFLA candidates (operation names no object):")
+    if not inventory.collection_operations:
+        print("    (none)")
+    for operation in inventory.collection_operations:
+        auth = "auth" if operation.requires_auth else "public"
+        body = " body-required" if operation.request_body_required else ""
+        print(f"    [{auth}] {operation.key}{body}")
+
+    print(f"\n  Evidence log : {evidence.path}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser and its subcommands."""
     parser = argparse.ArgumentParser(
@@ -195,6 +246,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_config_argument(login)
     login.set_defaults(handler=cmd_login)
+
+    inventory = subparsers.add_parser(
+        "inventory",
+        help="Discover the target's operations from its OpenAPI specification.",
+    )
+    add_config_argument(inventory)
+    inventory.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Show which heuristic identified each object-id parameter.",
+    )
+    inventory.set_defaults(handler=cmd_inventory)
 
     return parser
 
