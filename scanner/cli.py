@@ -11,6 +11,7 @@ from scanner.auth import AuthManager, AuthResult, Session
 from scanner.config import ConfigError, ScannerConfig, load_config
 from scanner.corpus import ObjectCorpus, discover_objects
 from scanner.discovery import DiscoveryError, fetch_inventory
+from scanner.engines import bola
 from scanner.evidence import EvidenceLog
 from scanner.http_client import HttpClient, HttpResult
 from scanner.spec import Inventory, Operation
@@ -18,6 +19,7 @@ from scanner.spec import Inventory, Operation
 DEFAULT_CONFIG = "scanner.toml"
 
 EXIT_OK = 0
+EXIT_FINDINGS_PRESENT = 1
 EXIT_CONFIG_ERROR = 2
 EXIT_TARGET_UNREACHABLE = 3
 EXIT_AUTH_FAILED = 4
@@ -114,6 +116,36 @@ def cmd_discover(args: argparse.Namespace) -> int:
     return EXIT_OK if corpus.objects else EXIT_NO_OBJECTS
 
 
+def cmd_scan_bola(args: argparse.Namespace) -> int:
+    """Discover objects, then evaluate them for object-level authorization flaws."""
+    config = load_config(args.config)
+
+    with EvidenceLog.create(config.scan.output_dir, prefix="bola") as evidence:
+        with HttpClient(config.scan, evidence) as client:
+            auth_result = AuthManager(config, client).login_all()
+            if not auth_result.ok:
+                for failure in auth_result.failures:
+                    print(
+                        f"Authentication error: {failure.identity.name}: "
+                        f"{failure.reason}",
+                        file=sys.stderr,
+                    )
+                return EXIT_AUTH_FAILED
+
+            try:
+                inventory = fetch_inventory(config, client)
+            except DiscoveryError as exc:
+                print(f"Discovery error: {exc}", file=sys.stderr)
+                return EXIT_DISCOVERY_FAILED
+
+            corpus = discover_objects(config, client, inventory, auth_result.sessions)
+
+        result = bola.detect(config, inventory, corpus)
+        print_bola_result(config, corpus, result, evidence)
+
+    return EXIT_FINDINGS_PRESENT if result.findings else EXIT_OK
+
+
 def print_summary(config: ScannerConfig) -> None:
     """Print the resolved configuration so the operator can sanity-check it."""
     print(f"scanner {__version__} - configuration OK")
@@ -130,6 +162,8 @@ def print_summary(config: ScannerConfig) -> None:
     print(f"  Probe ids   : {config.corpus.probe_range_label}")
     print(f"  Owner fields: {', '.join(config.corpus.owner_fields)}")
     print(f"  State-changing probes : {config.corpus.allow_state_changing}")
+    print(f"  Min confidence : {config.detection.min_confidence}")
+    print(f"  Require owner control : {config.detection.require_owner_control}")
     print(f"  Timeout     : {config.scan.request_timeout}s")
     print(f"  Delay       : {config.scan.delay_between_requests}s")
     print(f"  Retries     : {config.scan.max_retries}")
@@ -342,6 +376,60 @@ def print_corpus(
     print(f"\n  Evidence log : {evidence.path}")
 
 
+def print_bola_result(
+    config: ScannerConfig,
+    corpus: ObjectCorpus,
+    result: bola.BolaResult,
+    evidence: EvidenceLog,
+) -> None:
+    """Print BOLA findings, their evidence, and any suppressed candidates."""
+    print("scan-bola  Broken Object Level Authorization")
+    print(f"  Requests sent      : {corpus.request_count}")
+    print(f"  Objects known      : {len(corpus.objects)}")
+    print(f"  Legitimate accesses skipped : {result.skipped_self_access}")
+    print(f"  Violations considered       : {result.considered}")
+    print(f"  Findings reported  : {len(result.findings)}")
+    print(f"  Minimum confidence : {config.detection.min_confidence}")
+
+    for finding in result.findings:
+        print(f"\n  [{finding.severity.value.upper()}] {finding.finding_id}")
+        print(f"    Endpoint   : {finding.endpoint_key}")
+        print(
+            f"    Class      : {finding.vulnerability_class.value} "
+            f"({finding.owasp_api_id}, {finding.cwe})"
+        )
+        print(f"    Confidence : {finding.confidence.value}")
+        print(f"    Rule       : {finding.detection_rule}")
+        print(f"    Why        : {finding.rationale}")
+        print(f"    Occurrences: {len(finding.observations)}")
+        for observation in finding.observations[:4]:
+            control = ""
+            if observation.control_actor is not None:
+                control = (
+                    f" [control: {observation.control_actor} "
+                    f"got {observation.control_status}]"
+                )
+            print(
+                f"      - {observation.actor} (user {observation.actor_user_id}) "
+                f"-> object {observation.object_id} "
+                f"owned by {observation.object_owner_id}: "
+                f"HTTP {observation.status_code}{control} "
+                f"[{observation.evidence_id}]"
+            )
+        if len(finding.observations) > 4:
+            print(f"      ... and {len(finding.observations) - 4} more")
+
+    if result.suppressed:
+        print("\n  Suppressed candidates (below threshold, not reported):")
+        for item in result.suppressed:
+            print(
+                f"    {item.endpoint_key} object {item.object_id} "
+                f"as {item.actor}: {item.reason}"
+            )
+
+    print(f"\n  Evidence log : {evidence.path}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser and its subcommands."""
     parser = argparse.ArgumentParser(
@@ -411,6 +499,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show the full per-operation status matrix.",
     )
     discover.set_defaults(handler=cmd_discover)
+
+    scan_bola = subparsers.add_parser(
+        "scan-bola",
+        help="Test object-addressing endpoints for object-level authorization flaws.",
+    )
+    add_config_argument(scan_bola)
+    scan_bola.set_defaults(handler=cmd_scan_bola)
 
     return parser
 

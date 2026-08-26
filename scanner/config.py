@@ -100,6 +100,13 @@ class CorpusConfig:
         last = self.numeric_probe_start + self.numeric_probe_count - 1
         return f"{self.numeric_probe_start}-{last}"
 
+@dataclass(frozen=True)
+class DetectionConfig:
+    """Thresholds governing when an observation becomes a reported finding."""
+
+    min_confidence: str
+    require_owner_control: bool
+
 
 @dataclass(frozen=True)
 class ScanConfig:
@@ -119,6 +126,7 @@ class ScannerConfig:
     target: TargetConfig
     auth: AuthConfig
     corpus: CorpusConfig
+    detection: DetectionConfig
     scan: ScanConfig
     identities: tuple[Identity, ...]
 
@@ -276,6 +284,20 @@ def _load_corpus(data: dict[str, Any], source: Path) -> CorpusConfig:
         ),
     )
 
+def _load_detection(data: dict[str, Any], source: Path) -> DetectionConfig:
+    table = _require_table(data, "detection", source)
+    min_confidence = _require_text(table, "min_confidence", "detection", source).lower()
+    if min_confidence not in ("high", "medium", "low"):
+        raise ConfigError(
+            f"{source}: [detection] key 'min_confidence' must be high, medium, or low"
+        )
+    return DetectionConfig(
+        min_confidence=min_confidence,
+        require_owner_control=_require_bool(
+            table, "require_owner_control", "detection", source
+        ),
+    )
+
 
 def _load_scan(data: dict[str, Any], source: Path) -> ScanConfig:
     table = _require_table(data, "scan", source)
@@ -351,6 +373,7 @@ def load_config(path: str | Path) -> ScannerConfig:
         target=_load_target(data, source),
         auth=_load_auth(data, source),
         corpus=_load_corpus(data, source),
+        detection=_load_detection(data, source),
         scan=_load_scan(data, source),
         identities=_load_identities(data, source),
     )

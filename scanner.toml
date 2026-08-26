@@ -26,11 +26,17 @@ output_dir = "results"
 # from the target's responses.
 numeric_probe_start = 100
 numeric_probe_count = 10
-# Response fields that may name an object's owner, tried in this order.
 owner_fields = ["owner_id", "owner", "user_id", "created_by", "author_id"]
-# Discovery uses read-only methods regardless of this setting. When false,
-# state-changing operations are skipped by the detection engines too.
 allow_state_changing = false
+
+[detection]
+# Lowest confidence a finding must reach to be reported. Findings below this
+# threshold are listed as suppressed, with the reason, rather than dropped.
+min_confidence = "medium"
+# Require a control request by the object's owner before rating a BOLA
+# finding as high confidence. The control proves the object exists and the
+# endpoint works, eliminating both alternative explanations for the result.
+require_owner_control = true
 
 # user_id values match the "id" field the target returns for each account.
 [[identities]]
