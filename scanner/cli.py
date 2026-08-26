@@ -7,8 +7,9 @@ import sys
 from collections.abc import Sequence
 
 from scanner import __version__
-from scanner.auth import AuthManager, AuthResult
+from scanner.auth import AuthManager, AuthResult, Session
 from scanner.config import ConfigError, ScannerConfig, load_config
+from scanner.corpus import ObjectCorpus, discover_objects
 from scanner.discovery import DiscoveryError, fetch_inventory
 from scanner.evidence import EvidenceLog
 from scanner.http_client import HttpClient, HttpResult
@@ -21,6 +22,7 @@ EXIT_CONFIG_ERROR = 2
 EXIT_TARGET_UNREACHABLE = 3
 EXIT_AUTH_FAILED = 4
 EXIT_DISCOVERY_FAILED = 5
+EXIT_NO_OBJECTS = 6
 
 
 def add_config_argument(parser: argparse.ArgumentParser) -> None:
@@ -83,6 +85,35 @@ def cmd_inventory(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_discover(args: argparse.Namespace) -> int:
+    """Map which objects exist on the target and who owns each one."""
+    config = load_config(args.config)
+
+    with EvidenceLog.create(config.scan.output_dir, prefix="discover") as evidence:
+        with HttpClient(config.scan, evidence) as client:
+            auth_result = AuthManager(config, client).login_all()
+            if not auth_result.ok:
+                for failure in auth_result.failures:
+                    print(
+                        f"Authentication error: {failure.identity.name}: "
+                        f"{failure.reason}",
+                        file=sys.stderr,
+                    )
+                return EXIT_AUTH_FAILED
+
+            try:
+                inventory = fetch_inventory(config, client)
+            except DiscoveryError as exc:
+                print(f"Discovery error: {exc}", file=sys.stderr)
+                return EXIT_DISCOVERY_FAILED
+
+            corpus = discover_objects(config, client, inventory, auth_result.sessions)
+
+        print_corpus(config, auth_result.sessions, corpus, evidence, args.verbose)
+
+    return EXIT_OK if corpus.objects else EXIT_NO_OBJECTS
+
+
 def print_summary(config: ScannerConfig) -> None:
     """Print the resolved configuration so the operator can sanity-check it."""
     print(f"scanner {__version__} - configuration OK")
@@ -96,6 +127,9 @@ def print_summary(config: ScannerConfig) -> None:
     print(f"  Token field : {config.auth.token_field}")
     print(f"  Auth header : {config.auth.header_name}: {config.auth.header_template}")
     print(f"  Verify path : {config.auth.verify_path or '(not set)'}")
+    print(f"  Probe ids   : {config.corpus.probe_range_label}")
+    print(f"  Owner fields: {', '.join(config.corpus.owner_fields)}")
+    print(f"  State-changing probes : {config.corpus.allow_state_changing}")
     print(f"  Timeout     : {config.scan.request_timeout}s")
     print(f"  Delay       : {config.scan.delay_between_requests}s")
     print(f"  Retries     : {config.scan.max_retries}")
@@ -151,11 +185,21 @@ def print_login_result(
         else:
             state = f"TOKEN REJECTED (HTTP {session.verify_status})"
 
+        observed = ""
+        if session.observed_user_id is not None:
+            observed = (
+                f", target says id={session.observed_user_id}"
+                f" role={session.observed_role or 'unknown'}"
+            )
+
         print(
             f"  [ok]   {identity.name} (role={identity.role}) "
-            f"{state}, {len(session.token)} chars "
+            f"{state}, {len(session.token)} chars{observed} "
             f"[evidence={session.login_evidence_id}]"
         )
+
+    for name, problem in result.mismatches:
+        print(f"  [WARN] {name}: {problem}")
 
     if anonymous_status is None:
         print("  Anonymous control : skipped (no verify_path configured)")
@@ -234,6 +278,70 @@ def print_inventory(
     print(f"\n  Evidence log : {evidence.path}")
 
 
+def print_corpus(
+    config: ScannerConfig,
+    sessions: dict[str, Session],
+    corpus: ObjectCorpus,
+    evidence: EvidenceLog,
+    verbose: bool = False,
+) -> None:
+    """Print the discovered objects, their owners, and who could reach them."""
+    owner_names = {
+        session.user_id: session.name for session in sessions.values()
+    }
+
+    print("discover object corpus")
+    print(f"  Operations probed : {len(corpus.operations_probed)} (read-only)")
+    for key in corpus.operations_probed:
+        print(f"      {key}")
+    print(f"  Candidate ids     : {config.corpus.probe_range_label}")
+    print(f"  Requests sent     : {corpus.request_count}")
+    print(f"  Owner field       : {corpus.owner_field or 'NOT FOUND'}")
+    print(f"  Objects found     : {len(corpus.objects)}")
+
+    if corpus.owner_field is None and corpus.sample_body_fields:
+        print(
+            "  [WARN] no configured owner field matched. Fields seen in a "
+            f"response body: {', '.join(corpus.sample_body_fields)}"
+        )
+
+    for param_name in corpus.param_names():
+        print(f"\n  {param_name}:")
+        for obj in corpus.for_param(param_name):
+            if obj.owner_id is None:
+                owner = "owner=unknown"
+            else:
+                label = owner_names.get(obj.owner_id)
+                owner = f"owner={obj.owner_id}" + (f" ({label})" if label else "")
+            reachable = ", ".join(obj.accessible_by) or "nobody"
+            print(f"    {obj.object_id}  {owner}  reached by: {reachable}")
+
+    if corpus.conflicts:
+        print("\n  [WARN] conflicting ownership claims:")
+        for conflict in corpus.conflicts:
+            print(f"    {conflict}")
+    else:
+        print("\n  Ownership conflicts : none")
+
+    if verbose:
+        print("\n  Per-operation status matrix:")
+        for operation_key in corpus.operations_probed:
+            print(f"    {operation_key}")
+            rows: dict[str, dict[str, int | None]] = {}
+            for probe in corpus.probes:
+                if probe.operation_key != operation_key:
+                    continue
+                rows.setdefault(probe.object_id, {})[probe.identity] = probe.status_code
+            for object_id in sorted(rows, key=lambda value: (len(value), value)):
+                cells = " ".join(
+                    f"{name}={rows[object_id].get(name, '-')}"
+                    for name in sorted(rows[object_id])
+                )
+                print(f"      {object_id}: {cells}")
+
+    print(f"\n  Evidence log : {evidence.path}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser and its subcommands."""
     parser = argparse.ArgumentParser(
@@ -290,6 +398,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show which heuristics classified each operation.",
     )
     inventory.set_defaults(handler=cmd_inventory)
+
+    discover = subparsers.add_parser(
+        "discover",
+        help="Map which objects exist and who owns them, using read-only probes.",
+    )
+    add_config_argument(discover)
+    discover.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Show the full per-operation status matrix.",
+    )
+    discover.set_defaults(handler=cmd_discover)
 
     return parser
 

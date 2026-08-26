@@ -77,6 +77,31 @@ class AuthConfig:
 
 
 @dataclass(frozen=True)
+class CorpusConfig:
+    """How the scanner discovers candidate objects and their owners."""
+
+    numeric_probe_start: int
+    numeric_probe_count: int
+    owner_fields: tuple[str, ...]
+    allow_state_changing: bool
+
+    def candidate_ids(self) -> tuple[str, ...]:
+        """Identifiers to probe, as strings ready for path substitution."""
+        return tuple(
+            str(value)
+            for value in range(
+                self.numeric_probe_start,
+                self.numeric_probe_start + self.numeric_probe_count,
+            )
+        )
+
+    @property
+    def probe_range_label(self) -> str:
+        last = self.numeric_probe_start + self.numeric_probe_count - 1
+        return f"{self.numeric_probe_start}-{last}"
+
+
+@dataclass(frozen=True)
 class ScanConfig:
     """How the scanner should behave while probing the target."""
 
@@ -93,6 +118,7 @@ class ScannerConfig:
     source_path: Path
     target: TargetConfig
     auth: AuthConfig
+    corpus: CorpusConfig
     scan: ScanConfig
     identities: tuple[Identity, ...]
 
@@ -106,6 +132,13 @@ class ScannerConfig:
             if identity.name == name:
                 return identity
         raise KeyError(f"no identity named {name!r} in {self.source_path}")
+
+    def identity_by_user_id(self, user_id: str) -> Identity | None:
+        """Return the identity whose user_id matches, or None."""
+        for identity in self.identities:
+            if identity.user_id == str(user_id):
+                return identity
+        return None
 
 
 def _require_table(data: dict[str, Any], key: str, source: Path) -> dict[str, Any]:
@@ -164,6 +197,33 @@ def _require_int(
     return value
 
 
+def _require_bool(table: dict[str, Any], key: str, section: str, source: Path) -> bool:
+    value = table.get(key)
+    if value is None:
+        raise ConfigError(f"{source}: [{section}] is missing required key '{key}'")
+    if not isinstance(value, bool):
+        raise ConfigError(f"{source}: [{section}] key '{key}' must be true or false")
+    return value
+
+
+def _require_string_list(
+    table: dict[str, Any], key: str, section: str, source: Path
+) -> tuple[str, ...]:
+    value = table.get(key)
+    if value is None:
+        raise ConfigError(f"{source}: [{section}] is missing required key '{key}'")
+    if not isinstance(value, list) or not value:
+        raise ConfigError(f"{source}: [{section}] key '{key}' must be a non-empty list")
+    items: list[str] = []
+    for entry in value:
+        if not isinstance(entry, str) or not entry.strip():
+            raise ConfigError(
+                f"{source}: [{section}] key '{key}' must contain only non-empty strings"
+            )
+        items.append(entry.strip())
+    return tuple(items)
+
+
 def _load_target(data: dict[str, Any], source: Path) -> TargetConfig:
     table = _require_table(data, "target", source)
     base_url = _require_text(table, "base_url", "target", source).rstrip("/")
@@ -198,6 +258,22 @@ def _load_auth(data: dict[str, Any], source: Path) -> AuthConfig:
         header_name=_require_text(table, "header_name", "auth", source),
         header_template=header_template,
         verify_path=verify_path,
+    )
+
+
+def _load_corpus(data: dict[str, Any], source: Path) -> CorpusConfig:
+    table = _require_table(data, "corpus", source)
+    return CorpusConfig(
+        numeric_probe_start=_require_int(
+            table, "numeric_probe_start", "corpus", source, minimum=0
+        ),
+        numeric_probe_count=_require_int(
+            table, "numeric_probe_count", "corpus", source, minimum=1
+        ),
+        owner_fields=_require_string_list(table, "owner_fields", "corpus", source),
+        allow_state_changing=_require_bool(
+            table, "allow_state_changing", "corpus", source
+        ),
     )
 
 
@@ -274,6 +350,7 @@ def load_config(path: str | Path) -> ScannerConfig:
         source_path=source,
         target=_load_target(data, source),
         auth=_load_auth(data, source),
+        corpus=_load_corpus(data, source),
         scan=_load_scan(data, source),
         identities=_load_identities(data, source),
     )

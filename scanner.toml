@@ -7,17 +7,11 @@ openapi_path = "/openapi.json"
 login_path = "/auth/login"
 
 [auth]
-# Field names the login endpoint expects in its JSON body.
 username_field = "username"
 password_field = "password"
-# Field to read the token from in the login response.
-# "auto" tries access_token, accessToken, token, jwt, id_token.
 token_field = "auto"
-# How the token is attached to later requests.
 header_name = "Authorization"
 header_template = "Bearer {token}"
-# An endpoint that requires a valid token. Used to prove each token works,
-# and to run the anonymous negative control.
 verify_path = "/auth/me"
 
 [scan]
@@ -25,6 +19,18 @@ request_timeout = 10.0
 delay_between_requests = 0.05
 max_retries = 2
 output_dir = "results"
+
+[corpus]
+# Candidate object identifiers to probe. This tells the scanner where to
+# look; it does not tell the scanner what to conclude. Ownership is learned
+# from the target's responses.
+numeric_probe_start = 100
+numeric_probe_count = 10
+# Response fields that may name an object's owner, tried in this order.
+owner_fields = ["owner_id", "owner", "user_id", "created_by", "author_id"]
+# Discovery uses read-only methods regardless of this setting. When false,
+# state-changing operations are skipped by the detection engines too.
+allow_state_changing = false
 
 # user_id values match the "id" field the target returns for each account.
 [[identities]]

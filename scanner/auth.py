@@ -9,6 +9,10 @@ A silently broken login is the most dangerous failure a scanner can have: if
 every token is invalid, every request is denied, and the scanner reports a
 flawless target. Sessions are therefore verified, and an unauthenticated
 control request is issued to confirm the target refuses anonymous access.
+
+Verification also reads the target's own answer to "who am I". That observed
+identifier, not the configured one, is what later ownership comparisons rely
+on: a scanner should trust what the target says over what its operator typed.
 """
 
 from __future__ import annotations
@@ -21,6 +25,12 @@ from scanner.http_client import HttpClient
 
 #: Field names commonly used to carry the token in a login response.
 TOKEN_FIELD_CANDIDATES = ("access_token", "accessToken", "token", "jwt", "id_token")
+
+#: Field names commonly used to carry the caller's own identifier.
+SELF_ID_FIELD_CANDIDATES = ("id", "user_id", "userId", "sub", "uid")
+
+#: Field names commonly used to carry the caller's role.
+SELF_ROLE_FIELD_CANDIDATES = ("role", "roles", "user_role", "scope")
 
 
 class AuthError(Exception):
@@ -52,10 +62,22 @@ class Session:
     login_evidence_id: str
     verify_status: int | None = None
     verify_evidence_id: str | None = None
+    observed_user_id: str | None = None
+    observed_role: str | None = None
 
     @property
     def name(self) -> str:
         return self.identity.name
+
+    @property
+    def role(self) -> str:
+        """The role to reason with: observed if available, configured if not."""
+        return self.observed_role or self.identity.role
+
+    @property
+    def user_id(self) -> str:
+        """The identifier to reason with: observed if available, else config."""
+        return self.observed_user_id or self.identity.user_id
 
     @property
     def verified(self) -> bool | None:
@@ -63,6 +85,29 @@ class Session:
         if self.verify_status is None:
             return None
         return 200 <= self.verify_status < 300
+
+    @property
+    def identity_mismatch(self) -> str | None:
+        """Describe any disagreement between configured and observed identity.
+
+        A mismatch invalidates every ownership comparison that follows, so it
+        is surfaced rather than silently resolved.
+        """
+        problems: list[str] = []
+        if (
+            self.observed_user_id is not None
+            and self.observed_user_id != self.identity.user_id
+        ):
+            problems.append(
+                f"user_id configured {self.identity.user_id}, "
+                f"target reports {self.observed_user_id}"
+            )
+        if self.observed_role is not None and self.observed_role != self.identity.role:
+            problems.append(
+                f"role configured {self.identity.role}, "
+                f"target reports {self.observed_role}"
+            )
+        return "; ".join(problems) if problems else None
 
 
 @dataclass(frozen=True)
@@ -85,6 +130,28 @@ class AuthResult:
     @property
     def ok(self) -> bool:
         return not self.failures
+
+    @property
+    def mismatches(self) -> tuple[tuple[str, str], ...]:
+        """Identity name and description for every configuration mismatch."""
+        return tuple(
+            (session.name, session.identity_mismatch)
+            for session in self.sessions.values()
+            if session.identity_mismatch is not None
+        )
+
+
+def _first_field(payload: dict[str, Any], candidates: tuple[str, ...]) -> str | None:
+    """Return the first candidate field present as a scalar, as a string."""
+    for candidate in candidates:
+        value = payload.get(candidate)
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, (str, int, float)) and str(value).strip():
+            return str(value)
+        if isinstance(value, list) and value and isinstance(value[0], str):
+            return value[0]
+    return None
 
 
 def extract_token(payload: Any, field: str) -> str:
@@ -180,7 +247,7 @@ class AuthManager:
         )
 
     def verify(self, session: Session) -> Session:
-        """Confirm the target accepts this session's token.
+        """Confirm the target accepts this token and record who it says we are.
 
         Returns the session unchanged if no verify_path is configured.
         """
@@ -194,10 +261,20 @@ class AuthManager:
             label=f"verify:{session.name}",
             identity=session.name,
         )
+
+        observed_id: str | None = None
+        observed_role: str | None = None
+        payload = result.json()
+        if isinstance(payload, dict):
+            observed_id = _first_field(payload, SELF_ID_FIELD_CANDIDATES)
+            observed_role = _first_field(payload, SELF_ROLE_FIELD_CANDIDATES)
+
         return replace(
             session,
             verify_status=result.status_code,
             verify_evidence_id=result.evidence_id,
+            observed_user_id=observed_id,
+            observed_role=observed_role,
         )
 
     def check_anonymous(self) -> int | None:
