@@ -5,14 +5,25 @@ test: it fetches the target's OpenAPI document and converts it into an
 inventory of operations, each annotated with the information the detection
 engines need.
 
-The most important annotation is whether an operation accepts an object
-identifier in its path. Broken Object Level Authorization can only occur
-where a request names a specific object, so this single distinction decides
-which operations the BOLA engine tests and which belong to the BFLA engine.
+Two annotations drive the detection engines, and they are deliberately
+independent:
 
-Limitation, stated deliberately: an operation absent from the specification
-is invisible to this scanner. Undocumented routes require traffic-driven
-discovery, which is outside the scope of this module.
+* Does the operation name a specific object? Broken Object Level
+  Authorization can only occur where a request addresses one object.
+* Does the operation declare itself privileged? Broken Function Level
+  Authorization occurs where a privileged function accepts an unprivileged
+  caller.
+
+An operation may satisfy both, and many do: DELETE /admin/documents/{id}
+names an object and is an administrative function. Where both apply, the
+privileged-function classification takes precedence, because an
+administrative endpoint reachable by a non-administrator is a function-level
+failure whichever object it happens to name.
+
+Limitations, stated deliberately: an operation absent from the specification
+is invisible to this scanner, and privilege is inferred from naming
+convention, so an administrative endpoint without a conventional path
+segment will not be recognised as one.
 """
 
 from __future__ import annotations
@@ -31,7 +42,29 @@ PATH_PARAM_PATTERN = re.compile(r"\{([^}/]+)\}")
 OBJECT_ID_EXACT_NAMES = frozenset({"id", "uuid", "guid", "key", "slug"})
 
 #: Suffixes that mark a parameter as an object identifier, e.g. document_id.
-OBJECT_ID_SUFFIXES = ("_id", "_uuid", "_guid", "id", "Id", "ID")
+OBJECT_ID_SUFFIXES = ("_id", "_uuid", "_guid", "id")
+
+#: Path segments that declare an operation privileged by convention.
+PRIVILEGED_PATH_SEGMENTS = frozenset(
+    {
+        "admin",
+        "admins",
+        "administration",
+        "administrator",
+        "internal",
+        "management",
+        "manage",
+        "moderator",
+        "root",
+        "superuser",
+        "sudo",
+        "system",
+    }
+)
+
+#: Methods that alter server state. Recorded as an impact modifier only: a
+#: state-changing method is not by itself evidence of a privileged function.
+STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 #: Maximum depth followed when resolving chained $ref pointers.
 MAX_REF_DEPTH = 10
@@ -70,8 +103,9 @@ class Operation:
         request_body_required: True if a request body must be sent.
         request_body_schema: Resolved schema for the JSON request body.
         object_id_params: Path parameters judged to name a specific object.
-        id_heuristics: Which rule matched each object-ID parameter, recorded
-            so that any resulting finding can be audited.
+        id_heuristics: Which rule matched each object-ID parameter.
+        privilege_signals: Which rule suggested this is a privileged
+            function, and the evidence that triggered it.
     """
 
     method: str
@@ -84,6 +118,7 @@ class Operation:
     request_body_schema: dict[str, Any] | None
     object_id_params: tuple[Parameter, ...]
     id_heuristics: dict[str, str] = field(default_factory=dict)
+    privilege_signals: dict[str, str] = field(default_factory=dict)
 
     @property
     def key(self) -> str:
@@ -92,8 +127,61 @@ class Operation:
 
     @property
     def takes_object_id(self) -> bool:
-        """True if this operation names a specific object: a BOLA candidate."""
+        """True if this operation addresses a specific object."""
         return bool(self.object_id_params)
+
+    @property
+    def is_privileged(self) -> bool:
+        """True if the path declares this a privileged function."""
+        return "privileged-path-segment" in self.privilege_signals
+
+    @property
+    def is_state_changing(self) -> bool:
+        """True for methods that alter server state."""
+        return self.method in STATE_CHANGING_METHODS
+
+    @property
+    def bola_candidate(self) -> bool:
+        """True if this operation should be tested for object-level flaws.
+
+        Authentication is required: where the specification demands no
+        credentials there is no authorization decision to break, and any
+        exposure is a missing-authentication issue rather than a BOLA.
+        """
+        return self.requires_auth and self.takes_object_id
+
+    @property
+    def bfla_candidate(self) -> bool:
+        """True if this operation should be tested for function-level flaws."""
+        return self.requires_auth and self.is_privileged
+
+    @property
+    def primary_class(self) -> str:
+        """The single label to attribute a finding on this operation to.
+
+        Where an operation is both, BFLA wins: a privileged endpoint
+        reachable by an unprivileged caller has failed at the function level
+        whichever object it names.
+        """
+        if self.bfla_candidate:
+            return "BFLA"
+        if self.bola_candidate:
+            return "BOLA"
+        return "none"
+
+    @property
+    def excluded_reason(self) -> str | None:
+        """Why this operation will not be tested, or None if it will be.
+
+        Exclusions are reported rather than applied silently: every operation
+        the scanner declines to test is a guaranteed false negative, and that
+        cost should be visible.
+        """
+        if not self.requires_auth:
+            return "specification declares no authentication requirement"
+        if not self.takes_object_id and not self.is_privileged:
+            return "names no object and declares no privileged function"
+        return None
 
     @property
     def path_params(self) -> tuple[Parameter, ...]:
@@ -110,14 +198,24 @@ class Inventory:
     operations: tuple[Operation, ...]
 
     @property
-    def object_operations(self) -> tuple[Operation, ...]:
-        """Operations that name an object: candidates for BOLA testing."""
-        return tuple(op for op in self.operations if op.takes_object_id)
+    def bola_candidates(self) -> tuple[Operation, ...]:
+        return tuple(op for op in self.operations if op.bola_candidate)
 
     @property
-    def collection_operations(self) -> tuple[Operation, ...]:
-        """Operations that name no object: candidates for BFLA testing."""
-        return tuple(op for op in self.operations if not op.takes_object_id)
+    def bfla_candidates(self) -> tuple[Operation, ...]:
+        return tuple(op for op in self.operations if op.bfla_candidate)
+
+    @property
+    def dual_candidates(self) -> tuple[Operation, ...]:
+        """Operations that qualify for both engines."""
+        return tuple(
+            op for op in self.operations if op.bola_candidate and op.bfla_candidate
+        )
+
+    @property
+    def excluded(self) -> tuple[Operation, ...]:
+        """Operations no engine will test, each carrying its reason."""
+        return tuple(op for op in self.operations if op.excluded_reason is not None)
 
     def paths(self) -> tuple[str, ...]:
         """Unique path templates, in order of first appearance."""
@@ -178,9 +276,40 @@ def classify_object_id(name: str, location: str) -> str | None:
     lowered = name.lower()
     if lowered in OBJECT_ID_EXACT_NAMES:
         return "exact-name"
-    if any(lowered.endswith(suffix.lower()) for suffix in OBJECT_ID_SUFFIXES):
+    if any(lowered.endswith(suffix) for suffix in OBJECT_ID_SUFFIXES):
         return "id-suffix"
     return None
+
+
+def classify_privilege(method: str, path: str) -> dict[str, str]:
+    """Decide whether an operation declares itself privileged.
+
+    Privilege is inferred from naming convention. A path segment such as
+    'admin' announces a privilege requirement, and BFLA is precisely the case
+    where the implementation does not enforce what the URL promises.
+
+    Args:
+        method: Upper-case HTTP verb.
+        path: Path template as written in the spec.
+
+    Returns:
+        A mapping of rule name to the evidence that triggered it. Empty if no
+        rule matched.
+    """
+    signals: dict[str, str] = {}
+
+    for segment in path.split("/"):
+        if not segment or segment.startswith("{"):
+            continue
+        if segment.lower() in PRIVILEGED_PATH_SEGMENTS:
+            signals["privileged-path-segment"] = segment
+            break
+
+    if method in STATE_CHANGING_METHODS:
+        # Impact modifier only. Never sufficient on its own to imply privilege.
+        signals["state-changing-method"] = method
+
+    return signals
 
 
 def _parse_parameter(raw: Any, document: dict[str, Any]) -> Parameter | None:
@@ -196,13 +325,14 @@ def _parse_parameter(raw: Any, document: dict[str, Any]) -> Parameter | None:
 
     schema = _resolve_ref(resolved.get("schema") or {}, document)
     schema_type = schema.get("type") if isinstance(schema, dict) else None
+    schema_example = schema.get("example") if isinstance(schema, dict) else None
 
     return Parameter(
         name=name,
         location=location,
         required=bool(resolved.get("required", location == "path")),
         schema_type=schema_type if isinstance(schema_type, str) else None,
-        example=resolved.get("example", schema.get("example") if isinstance(schema, dict) else None),
+        example=resolved.get("example", schema_example),
     )
 
 
@@ -230,7 +360,9 @@ def _synthesise_path_params(
     return tuple(extra)
 
 
-def _request_body(raw: Any, document: dict[str, Any]) -> tuple[bool, dict[str, Any] | None]:
+def _request_body(
+    raw: Any, document: dict[str, Any]
+) -> tuple[bool, dict[str, Any] | None]:
     """Extract whether a JSON request body is required, and its schema."""
     resolved = _resolve_ref(raw, document)
     if not isinstance(resolved, dict):
@@ -348,13 +480,15 @@ def parse_spec(document: Any) -> Inventory:
                     method=method.upper(),
                     path=path,
                     operation_id=raw_operation.get("operationId"),
-                    summary=raw_operation.get("summary") or raw_operation.get("description"),
+                    summary=raw_operation.get("summary")
+                    or raw_operation.get("description"),
                     parameters=tuple(params),
                     requires_auth=_requires_auth(raw_operation, document),
                     request_body_required=body_required,
                     request_body_schema=body_schema,
                     object_id_params=tuple(object_params),
                     id_heuristics=heuristics,
+                    privilege_signals=classify_privilege(method.upper(), path),
                 )
             )
 

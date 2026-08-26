@@ -12,7 +12,7 @@ from scanner.config import ConfigError, ScannerConfig, load_config
 from scanner.discovery import DiscoveryError, fetch_inventory
 from scanner.evidence import EvidenceLog
 from scanner.http_client import HttpClient, HttpResult
-from scanner.spec import Inventory
+from scanner.spec import Inventory, Operation
 
 DEFAULT_CONFIG = "scanner.toml"
 
@@ -171,34 +171,65 @@ def print_login_result(
     print(f"  Evidence log : {evidence.path}")
 
 
+def _print_operation(operation: Operation, verbose: bool, show_ids: bool) -> None:
+    """Print one operation line, with optional heuristic audit detail."""
+    marks: list[str] = []
+    if operation.bola_candidate and operation.bfla_candidate:
+        marks.append(f"both, primary={operation.primary_class}")
+    if operation.is_state_changing:
+        marks.append("state-changing")
+
+    detail = ""
+    if show_ids and operation.object_id_params:
+        detail = "  ids=" + ", ".join(
+            param.name for param in operation.object_id_params
+        )
+    suffix = f"  [{'; '.join(marks)}]" if marks else ""
+
+    print(f"    {operation.key}{detail}{suffix}")
+
+    if not verbose:
+        return
+    for name, rule in operation.id_heuristics.items():
+        print(f"        object-id '{name}': matched by {rule}")
+    for rule, value in operation.privilege_signals.items():
+        print(f"        privilege: {rule} = {value}")
+
+
 def print_inventory(
     inventory: Inventory, evidence: EvidenceLog, verbose: bool = False
 ) -> None:
-    """Print the discovered operations, grouped by BOLA and BFLA relevance."""
+    """Print the discovered operations grouped by which engine will test them.
+
+    BOLA and BFLA candidacy are independent, so an operation may appear in
+    both groups. Operations no engine will test are listed with the reason,
+    because a silent exclusion is a hidden false negative.
+    """
     print(f"inventory {inventory.title} v{inventory.version}")
-    print(f"  Paths        : {len(inventory.paths())}")
-    print(f"  Operations   : {len(inventory.operations)}")
-    print(f"  With object id : {len(inventory.object_operations)} (BOLA candidates)")
-    print(f"  Without object id : {len(inventory.collection_operations)} (BFLA candidates)")
+    print(f"  Paths            : {len(inventory.paths())}")
+    print(f"  Operations       : {len(inventory.operations)}")
+    print(f"  BOLA candidates  : {len(inventory.bola_candidates)}")
+    print(f"  BFLA candidates  : {len(inventory.bfla_candidates)}")
+    print(f"  Both classes     : {len(inventory.dual_candidates)}")
+    print(f"  Not tested       : {len(inventory.excluded)}")
 
-    print("\n  BOLA candidates (operation names a specific object):")
-    if not inventory.object_operations:
+    print("\n  BOLA candidates (authenticated, addresses a specific object):")
+    if not inventory.bola_candidates:
         print("    (none)")
-    for operation in inventory.object_operations:
-        names = ", ".join(param.name for param in operation.object_id_params)
-        auth = "auth" if operation.requires_auth else "public"
-        print(f"    [{auth}] {operation.key}  ids={names}")
-        if verbose:
-            for name, rule in operation.id_heuristics.items():
-                print(f"        {name}: matched by {rule}")
+    for operation in inventory.bola_candidates:
+        _print_operation(operation, verbose, show_ids=True)
 
-    print("\n  BFLA candidates (operation names no object):")
-    if not inventory.collection_operations:
+    print("\n  BFLA candidates (authenticated, declares a privileged function):")
+    if not inventory.bfla_candidates:
         print("    (none)")
-    for operation in inventory.collection_operations:
-        auth = "auth" if operation.requires_auth else "public"
-        body = " body-required" if operation.request_body_required else ""
-        print(f"    [{auth}] {operation.key}{body}")
+    for operation in inventory.bfla_candidates:
+        _print_operation(operation, verbose, show_ids=False)
+
+    print("\n  Not tested (reason stated; each is a potential false negative):")
+    if not inventory.excluded:
+        print("    (none)")
+    for operation in inventory.excluded:
+        print(f"    {operation.key}  - {operation.excluded_reason}")
 
     print(f"\n  Evidence log : {evidence.path}")
 
@@ -256,7 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-v",
         "--verbose",
         action="store_true",
-        help="Show which heuristic identified each object-id parameter.",
+        help="Show which heuristics classified each operation.",
     )
     inventory.set_defaults(handler=cmd_inventory)
 
