@@ -9,9 +9,14 @@ from collections.abc import Sequence
 from scanner import __version__
 from scanner.auth import AuthManager, AuthResult, Session
 from scanner.config import ConfigError, ScannerConfig, load_config
-from scanner.corpus import ObjectCorpus, discover_objects
+from scanner.corpus import (
+    FunctionCorpus,
+    ObjectCorpus,
+    discover_functions,
+    discover_objects,
+)
 from scanner.discovery import DiscoveryError, fetch_inventory
-from scanner.engines import bola
+from scanner.engines import bfla, bola
 from scanner.evidence import EvidenceLog
 from scanner.http_client import HttpClient, HttpResult
 from scanner.spec import Inventory, Operation
@@ -95,12 +100,7 @@ def cmd_discover(args: argparse.Namespace) -> int:
         with HttpClient(config.scan, evidence) as client:
             auth_result = AuthManager(config, client).login_all()
             if not auth_result.ok:
-                for failure in auth_result.failures:
-                    print(
-                        f"Authentication error: {failure.identity.name}: "
-                        f"{failure.reason}",
-                        file=sys.stderr,
-                    )
+                _print_auth_failures(auth_result)
                 return EXIT_AUTH_FAILED
 
             try:
@@ -124,12 +124,7 @@ def cmd_scan_bola(args: argparse.Namespace) -> int:
         with HttpClient(config.scan, evidence) as client:
             auth_result = AuthManager(config, client).login_all()
             if not auth_result.ok:
-                for failure in auth_result.failures:
-                    print(
-                        f"Authentication error: {failure.identity.name}: "
-                        f"{failure.reason}",
-                        file=sys.stderr,
-                    )
+                _print_auth_failures(auth_result)
                 return EXIT_AUTH_FAILED
 
             try:
@@ -144,6 +139,47 @@ def cmd_scan_bola(args: argparse.Namespace) -> int:
         print_bola_result(config, corpus, result, evidence)
 
     return EXIT_FINDINGS_PRESENT if result.findings else EXIT_OK
+
+
+def cmd_scan_bfla(args: argparse.Namespace) -> int:
+    """Invoke privileged functions as each identity and evaluate the results."""
+    config = load_config(args.config)
+
+    with EvidenceLog.create(config.scan.output_dir, prefix="bfla") as evidence:
+        with HttpClient(config.scan, evidence) as client:
+            auth_result = AuthManager(config, client).login_all()
+            if not auth_result.ok:
+                _print_auth_failures(auth_result)
+                return EXIT_AUTH_FAILED
+
+            try:
+                inventory = fetch_inventory(config, client)
+            except DiscoveryError as exc:
+                print(f"Discovery error: {exc}", file=sys.stderr)
+                return EXIT_DISCOVERY_FAILED
+
+            # Object discovery supplies a real identifier for privileged
+            # operations that address an object, so that a refusal reflects the
+            # caller's role rather than a missing object.
+            objects = discover_objects(config, client, inventory, auth_result.sessions)
+            known_id = objects.objects[0].object_id if objects.objects else None
+
+            corpus = discover_functions(
+                config, client, inventory, auth_result.sessions, known_id
+            )
+
+        result = bfla.detect(config, inventory, corpus)
+        print_bfla_result(config, corpus, result, evidence)
+
+    return EXIT_FINDINGS_PRESENT if result.findings else EXIT_OK
+
+
+def _print_auth_failures(auth_result: AuthResult) -> None:
+    for failure in auth_result.failures:
+        print(
+            f"Authentication error: {failure.identity.name}: {failure.reason}",
+            file=sys.stderr,
+        )
 
 
 def print_summary(config: ScannerConfig) -> None:
@@ -277,12 +313,7 @@ def _print_operation(operation: Operation, verbose: bool, show_ids: bool) -> Non
 def print_inventory(
     inventory: Inventory, evidence: EvidenceLog, verbose: bool = False
 ) -> None:
-    """Print the discovered operations grouped by which engine will test them.
-
-    BOLA and BFLA candidacy are independent, so an operation may appear in
-    both groups. Operations no engine will test are listed with the reason,
-    because a silent exclusion is a hidden false negative.
-    """
+    """Print the discovered operations grouped by which engine will test them."""
     print(f"inventory {inventory.title} v{inventory.version}")
     print(f"  Paths            : {len(inventory.paths())}")
     print(f"  Operations       : {len(inventory.operations)}")
@@ -320,9 +351,7 @@ def print_corpus(
     verbose: bool = False,
 ) -> None:
     """Print the discovered objects, their owners, and who could reach them."""
-    owner_names = {
-        session.user_id: session.name for session in sessions.values()
-    }
+    owner_names = {session.user_id: session.name for session in sessions.values()}
 
     print("discover object corpus")
     print(f"  Operations probed : {len(corpus.operations_probed)} (read-only)")
@@ -376,6 +405,42 @@ def print_corpus(
     print(f"\n  Evidence log : {evidence.path}")
 
 
+def _print_finding(finding, show_objects: bool) -> None:
+    """Print one finding and up to four of its supporting observations."""
+    print(f"\n  [{finding.severity.value.upper()}] {finding.finding_id}")
+    print(f"    Endpoint   : {finding.endpoint_key}")
+    print(
+        f"    Class      : {finding.vulnerability_class.value} "
+        f"({finding.owasp_api_id}, {finding.cwe})"
+    )
+    print(f"    Confidence : {finding.confidence.value}")
+    print(f"    Rule       : {finding.detection_rule}")
+    print(f"    Why        : {finding.rationale}")
+    print(f"    Occurrences: {len(finding.observations)}")
+
+    for observation in finding.observations[:4]:
+        control = ""
+        if observation.control_actor is not None:
+            control = (
+                f" [control: {observation.control_actor} "
+                f"got {observation.control_status}]"
+            )
+        if show_objects:
+            detail = (
+                f"-> object {observation.object_id} "
+                f"owned by {observation.object_owner_id}"
+            )
+        else:
+            detail = f"(role {observation.actor_role}) -> {observation.method}"
+        print(
+            f"      - {observation.actor} (user {observation.actor_user_id}) "
+            f"{detail}: HTTP {observation.status_code}{control} "
+            f"[{observation.evidence_id}]"
+        )
+    if len(finding.observations) > 4:
+        print(f"      ... and {len(finding.observations) - 4} more")
+
+
 def print_bola_result(
     config: ScannerConfig,
     corpus: ObjectCorpus,
@@ -392,32 +457,7 @@ def print_bola_result(
     print(f"  Minimum confidence : {config.detection.min_confidence}")
 
     for finding in result.findings:
-        print(f"\n  [{finding.severity.value.upper()}] {finding.finding_id}")
-        print(f"    Endpoint   : {finding.endpoint_key}")
-        print(
-            f"    Class      : {finding.vulnerability_class.value} "
-            f"({finding.owasp_api_id}, {finding.cwe})"
-        )
-        print(f"    Confidence : {finding.confidence.value}")
-        print(f"    Rule       : {finding.detection_rule}")
-        print(f"    Why        : {finding.rationale}")
-        print(f"    Occurrences: {len(finding.observations)}")
-        for observation in finding.observations[:4]:
-            control = ""
-            if observation.control_actor is not None:
-                control = (
-                    f" [control: {observation.control_actor} "
-                    f"got {observation.control_status}]"
-                )
-            print(
-                f"      - {observation.actor} (user {observation.actor_user_id}) "
-                f"-> object {observation.object_id} "
-                f"owned by {observation.object_owner_id}: "
-                f"HTTP {observation.status_code}{control} "
-                f"[{observation.evidence_id}]"
-            )
-        if len(finding.observations) > 4:
-            print(f"      ... and {len(finding.observations) - 4} more")
+        _print_finding(finding, show_objects=True)
 
     if result.suppressed:
         print("\n  Suppressed candidates (below threshold, not reported):")
@@ -426,6 +466,47 @@ def print_bola_result(
                 f"    {item.endpoint_key} object {item.object_id} "
                 f"as {item.actor}: {item.reason}"
             )
+
+    print(f"\n  Evidence log : {evidence.path}")
+
+
+def print_bfla_result(
+    config: ScannerConfig,
+    corpus: FunctionCorpus,
+    result: bfla.BflaResult,
+    evidence: EvidenceLog,
+) -> None:
+    """Print BFLA findings, verified controls, and untested operations."""
+    print("scan-bfla  Broken Function Level Authorization")
+    print(f"  Functions probed   : {len(corpus.operations_probed)}")
+    print(f"  Invocations sent   : {corpus.request_count}")
+    print(f"  Privileged callers skipped : {result.skipped_privileged_callers}")
+    print(f"  Violations considered      : {result.considered}")
+    print(f"  Findings reported  : {len(result.findings)}")
+    print(f"  State-changing probes permitted : {config.corpus.allow_state_changing}")
+
+    for finding in result.findings:
+        _print_finding(finding, show_objects=False)
+
+    if result.verified_controls:
+        print("\n  Verified controls (tested and correctly refused):")
+        for control in result.verified_controls:
+            statuses = ", ".join(str(code) for code in control.refusal_statuses)
+            actors = ", ".join(control.refused_actors)
+            print(f"    {control.endpoint_key}")
+            print(f"      refused {actors} with HTTP {statuses}")
+            print(f"      evidence: {', '.join(control.evidence_ids)}")
+
+    if result.suppressed:
+        print("\n  Suppressed candidates (below threshold, not reported):")
+        for item in result.suppressed:
+            print(f"    {item.endpoint_key} as {item.actor}: {item.reason}")
+
+    if result.untested:
+        print("\n  NOT TESTED (each is a guaranteed false negative):")
+        for operation_key, reason in result.untested:
+            print(f"    {operation_key}")
+            print(f"      {reason}")
 
     print(f"\n  Evidence log : {evidence.path}")
 
@@ -506,6 +587,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_config_argument(scan_bola)
     scan_bola.set_defaults(handler=cmd_scan_bola)
+
+    scan_bfla = subparsers.add_parser(
+        "scan-bfla",
+        help="Test privileged functions for function-level authorization flaws.",
+    )
+    add_config_argument(scan_bfla)
+    scan_bfla.set_defaults(handler=cmd_scan_bfla)
 
     return parser
 

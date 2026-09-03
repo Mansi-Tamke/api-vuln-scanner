@@ -1,15 +1,17 @@
-"""Object discovery for the scanner engine.
+"""Object and function discovery for the scanner engine.
 
 Object-level authorization is a comparison: is the caller the owner? The
 scanner cannot make that comparison until it knows which objects exist and
 who owns each one, and it must learn both from the target rather than from
 an operator-supplied answer key.
 
-Discovery probes every configured identity against every candidate object
-using read-only operations, then reads ownership from the target's own
-responses. The individual probe records are retained: they are exactly the
-observations the detection engines analyse, so detection needs no second pass
-of traffic.
+Function-level authorization is a different comparison: is the caller's role
+permitted to invoke this function? That question needs no object, so
+privileged operations are probed separately, once per identity.
+
+Both routines retain their individual probe records. Those records are
+exactly the observations the detection engines analyse, so detection needs no
+second pass of traffic against the target.
 """
 
 from __future__ import annotations
@@ -25,6 +27,10 @@ from scanner.spec import Inventory, Operation
 
 #: Depth searched inside a response body when looking for an owner field.
 MAX_OWNER_SEARCH_DEPTH = 2
+
+#: Placeholder used for path parameters on function probes, where the object
+#: identifier is incidental to the question being asked.
+FUNCTION_PROBE_ID = "1"
 
 
 @dataclass(frozen=True)
@@ -48,6 +54,31 @@ class ProbeRecord:
     def succeeded(self) -> bool:
         """True if the target returned the object rather than refusing."""
         return self.status_code is not None and 200 <= self.status_code < 300
+
+
+@dataclass(frozen=True)
+class FunctionProbe:
+    """One identity's attempt to invoke one privileged function."""
+
+    identity: str
+    role: str
+    caller_user_id: str
+    operation_key: str
+    method: str
+    url: str
+    status_code: int | None
+    body_length: int
+    evidence_id: str
+    state_changing: bool
+
+    @property
+    def succeeded(self) -> bool:
+        return self.status_code is not None and 200 <= self.status_code < 300
+
+    @property
+    def refused(self) -> bool:
+        """True if the target explicitly denied the caller."""
+        return self.status_code in (401, 403)
 
 
 @dataclass(frozen=True)
@@ -99,6 +130,24 @@ class ObjectCorpus:
             obj
             for obj in self.objects
             if obj.owner_known and obj.owner_id != str(user_id)
+        )
+
+
+@dataclass(frozen=True)
+class FunctionCorpus:
+    """Every privileged function probed, and every attempt to invoke it."""
+
+    probes: tuple[FunctionProbe, ...]
+    operations_probed: tuple[str, ...]
+    operations_skipped: tuple[tuple[str, str], ...]
+
+    @property
+    def request_count(self) -> int:
+        return len(self.probes)
+
+    def for_operation(self, operation_key: str) -> tuple[FunctionProbe, ...]:
+        return tuple(
+            probe for probe in self.probes if probe.operation_key == operation_key
         )
 
 
@@ -263,4 +312,89 @@ def discover_objects(
         conflicts=tuple(conflicts),
         operations_probed=tuple(operation.key for operation in operations),
         sample_body_fields=sample_fields,
+    )
+
+
+def discover_functions(
+    config: ScannerConfig,
+    client: HttpClient,
+    inventory: Inventory,
+    sessions: dict[str, Session],
+    known_object_id: str | None = None,
+) -> FunctionCorpus:
+    """Invoke each privileged function once per identity.
+
+    State-changing operations are attempted only when the configuration
+    explicitly permits it. Sending a destructive request to a system the
+    operator has not cleared for it is not a defensible default, so the
+    permission is opt-in and every skipped operation is reported by name.
+
+    Args:
+        config: The loaded scanner configuration.
+        client: An evidence-recording HTTP client.
+        inventory: The parsed attack surface.
+        sessions: Authenticated sessions, keyed by identity name.
+        known_object_id: An identifier observed during object discovery, used
+            for privileged operations that address an object.
+
+    Returns:
+        A FunctionCorpus of every invocation attempted, and every skip.
+    """
+    probes: list[FunctionProbe] = []
+    probed: list[str] = []
+    skipped: list[tuple[str, str]] = []
+
+    for operation in inventory.bfla_candidates:
+        state_changing = operation.is_state_changing
+
+        if state_changing and not config.corpus.allow_state_changing:
+            skipped.append(
+                (
+                    operation.key,
+                    "state-changing operation; set allow_state_changing = true "
+                    "in scanner.toml to test it",
+                )
+            )
+            continue
+
+        values = {
+            param.name: (known_object_id or FUNCTION_PROBE_ID)
+            for param in operation.path_params
+        }
+        try:
+            request = build_request(config.target, operation, values)
+        except BuildError as exc:
+            skipped.append((operation.key, str(exc)))
+            continue
+
+        probed.append(operation.key)
+
+        for session in sessions.values():
+            result = client.request(
+                request.method,
+                request.url,
+                headers=session.headers,
+                json_body=request.json_body,
+                label=f"function:{operation.key}",
+                identity=session.name,
+            )
+            probes.append(
+                FunctionProbe(
+                    identity=session.name,
+                    role=session.role,
+                    caller_user_id=session.user_id,
+                    operation_key=operation.key,
+                    method=request.method,
+                    url=request.url,
+                    status_code=result.status_code,
+                    body_length=len(result.body),
+                    evidence_id=result.evidence_id,
+                    state_changing=state_changing,
+                )
+            )
+
+    return FunctionCorpus(
+        probes=tuple(probes),
+        operations_probed=tuple(probed),
+        operations_skipped=tuple(skipped),
     )
