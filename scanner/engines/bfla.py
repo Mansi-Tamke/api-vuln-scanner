@@ -10,12 +10,18 @@ privileged caller succeeds, the function exists and works; an unprivileged
 caller succeeding as well therefore cannot be explained by a missing or
 broken endpoint.
 
-Which role counts as privileged is learned from the target rather than
-configured: the roles that succeed on an endpoint establish the baseline, and
-every other role is treated as unprivileged for that endpoint. An endpoint
-that refuses every unprivileged caller is recorded as a verified control, so
-that a correct refusal is reported as tested-and-sound rather than as an
-absence of evidence.
+Which role counts as privileged is declared in configuration and never
+inferred from which callers succeeded. Inference from success is circular:
+the unauthorised caller's own success would enrol its role among the roles
+permitted through, and the violation would dissolve at exactly the moment it
+mattered. The declaration is instead corroborated against the target's
+behaviour -- a declared-privileged role that an endpoint actually refuses is
+dropped for that endpoint, because what the target does outranks what the
+operator claims.
+
+An endpoint that refuses every unprivileged caller is recorded as a verified
+control, so that a correct refusal is reported as tested-and-sound rather
+than as an absence of evidence.
 """
 
 from __future__ import annotations
@@ -59,13 +65,22 @@ class BflaResult:
     skipped_privileged_callers: int
 
 
-def _privileged_roles(probes: tuple[FunctionProbe, ...]) -> frozenset[str]:
-    """Roles that the target itself accepts on this endpoint.
+def _privileged_roles(
+    config: ScannerConfig, probes: tuple[FunctionProbe, ...]
+) -> frozenset[str]:
+    """Roles treated as privileged on one endpoint, lower-cased.
 
-    The baseline is observed, not configured, so the engine does not need to
-    be told which role name a given target treats as administrative.
+    The set is declared in configuration, then corroborated against what the
+    target actually did: a declared role that this endpoint refused is
+    removed, since a role the target turns away is not privileged here
+    whatever the configuration claims. Leaving it in would suppress genuine
+    findings against every caller beneath it.
     """
-    return frozenset(probe.role for probe in probes if probe.succeeded and probe.role)
+    declared = frozenset(role.lower() for role in config.detection.privileged_roles)
+    refused = frozenset(
+        probe.role.lower() for probe in probes if probe.refused and probe.role
+    )
+    return declared - refused
 
 
 def _control_probe(
@@ -73,7 +88,7 @@ def _control_probe(
 ) -> FunctionProbe | None:
     """The privileged caller's own invocation, used as the baseline."""
     for probe in probes:
-        if probe.succeeded and probe.role in privileged:
+        if probe.succeeded and probe.role and probe.role.lower() in privileged:
             return probe
     return None
 
@@ -116,11 +131,20 @@ def detect(
         if operation is None:
             continue
 
-        privileged = _privileged_roles(probes)
+        # Only endpoints the inventory marks privileged are judged here. On an
+        # ordinary endpoint every role is meant to succeed, and measuring those
+        # successes against a privileged-role list would report the entire API
+        # as broken.
+        if not operation.is_privileged:
+            continue
+
+        privileged = _privileged_roles(config, probes)
         violations = [
             probe
             for probe in probes
-            if probe.succeeded and probe.role not in privileged
+            if probe.succeeded
+            and probe.role
+            and probe.role.lower() not in privileged
         ]
 
         # Every caller that succeeded holds an accepted role: nothing here

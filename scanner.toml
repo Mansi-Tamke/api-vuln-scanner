@@ -37,6 +37,12 @@ min_confidence = "medium"
 # finding as high confidence. The control proves the object exists and the
 # endpoint works, eliminating both alternative explanations for the result.
 require_owner_control = true
+# Which caller roles this target treats as privileged. Declared, never
+# inferred from which callers succeeded: a scanner that learns privilege
+# from success can never report a function-level flaw. The declaration is
+# still corroborated at scan time, and a role this target actually refuses
+# is dropped for that endpoint.
+privileged_roles = ["admin"]
 
 # user_id values match the "id" field the target returns for each account.
 [[identities]]

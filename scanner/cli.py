@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from scanner import __version__
 from scanner.auth import AuthManager, AuthResult, Session
@@ -19,6 +20,7 @@ from scanner.discovery import DiscoveryError, fetch_inventory
 from scanner.engines import bfla, bola
 from scanner.evidence import EvidenceLog
 from scanner.http_client import HttpClient, HttpResult
+from scanner.report import build_report, write_report
 from scanner.spec import Inventory, Operation
 
 DEFAULT_CONFIG = "scanner.toml"
@@ -172,6 +174,62 @@ def cmd_scan_bfla(args: argparse.Namespace) -> int:
         print_bfla_result(config, corpus, result, evidence)
 
     return EXIT_FINDINGS_PRESENT if result.findings else EXIT_OK
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    """Run both engines in one pass and write a machine-readable report.
+
+    The single-engine commands stay useful while developing one detector.
+    This command is what a scheduled run, a CI job, or the Module 3 dashboard
+    invokes: both engines share one authenticated session and one evidence
+    log, so the report and the evidence backing it describe the same moment
+    in time. Object discovery also runs once and feeds both engines, which
+    removes a duplicated pass over the target.
+    """
+    config = load_config(args.config)
+
+    with EvidenceLog.create(config.scan.output_dir, prefix="scan") as evidence:
+        with HttpClient(config.scan, evidence) as client:
+            auth_result = AuthManager(config, client).login_all()
+            if not auth_result.ok:
+                _print_auth_failures(auth_result)
+                return EXIT_AUTH_FAILED
+
+            try:
+                inventory = fetch_inventory(config, client)
+            except DiscoveryError as exc:
+                print(f"Discovery error: {exc}", file=sys.stderr)
+                return EXIT_DISCOVERY_FAILED
+
+            objects = discover_objects(
+                config, client, inventory, auth_result.sessions
+            )
+            known_id = objects.objects[0].object_id if objects.objects else None
+            functions = discover_functions(
+                config, client, inventory, auth_result.sessions, known_id
+            )
+
+        bola_result = bola.detect(config, inventory, objects)
+        bfla_result = bfla.detect(config, inventory, functions)
+
+        document = build_report(config, bola_result, bfla_result, evidence.path)
+        destination = write_report(document, config.scan.output_dir, args.output)
+
+        print_scan_result(
+            config,
+            objects,
+            functions,
+            bola_result,
+            bfla_result,
+            evidence,
+            destination,
+        )
+
+    return (
+        EXIT_FINDINGS_PRESENT
+        if bola_result.findings or bfla_result.findings
+        else EXIT_OK
+    )
 
 
 def _print_auth_failures(auth_result: AuthResult) -> None:
@@ -511,6 +569,52 @@ def print_bfla_result(
     print(f"\n  Evidence log : {evidence.path}")
 
 
+def print_scan_result(
+    config: ScannerConfig,
+    objects: ObjectCorpus,
+    functions: FunctionCorpus,
+    bola_result: bola.BolaResult,
+    bfla_result: bfla.BflaResult,
+    evidence: EvidenceLog,
+    report_file: Path,
+) -> None:
+    """Print a combined summary of both engines and where the report landed.
+
+    Suppressed candidates, verified controls, and untested operations are
+    counted here rather than listed: the report file carries the detail, and
+    the point of the terminal summary is to show that none of the three is
+    silently zero.
+    """
+    findings = bola_result.findings + bfla_result.findings
+    suppressed = len(bola_result.suppressed) + len(bfla_result.suppressed)
+
+    print("scan  Combined authorization scan")
+    print(f"  Target             : {config.target.base_url}")
+    print(
+        f"  Requests sent      : "
+        f"{objects.request_count + functions.request_count}"
+    )
+    print(f"  Objects known      : {len(objects.objects)}")
+    print(f"  Functions probed   : {len(functions.operations_probed)}")
+    print(f"  Minimum confidence : {config.detection.min_confidence}")
+    print(
+        f"  Findings reported  : {len(findings)} "
+        f"(BOLA {len(bola_result.findings)}, BFLA {len(bfla_result.findings)})"
+    )
+
+    for finding in bola_result.findings:
+        _print_finding(finding, show_objects=True)
+    for finding in bfla_result.findings:
+        _print_finding(finding, show_objects=False)
+
+    print(f"\n  Suppressed candidates : {suppressed}")
+    print(f"  Verified controls     : {len(bfla_result.verified_controls)}")
+    print(f"  Untested operations   : {len(bfla_result.untested)}")
+
+    print(f"\n  Evidence log : {evidence.path}")
+    print(f"  Report       : {report_file}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser and its subcommands."""
     parser = argparse.ArgumentParser(
@@ -594,6 +698,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_config_argument(scan_bfla)
     scan_bfla.set_defaults(handler=cmd_scan_bfla)
+
+    scan = subparsers.add_parser(
+        "scan",
+        help="Run both engines in one pass and write a JSON report.",
+    )
+    add_config_argument(scan)
+    scan.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help=(
+            "Write the report to this path instead of a timestamped file "
+            "in the configured output directory."
+        ),
+    )
+    scan.set_defaults(handler=cmd_scan)
 
     return parser
 

@@ -100,12 +100,26 @@ class CorpusConfig:
         last = self.numeric_probe_start + self.numeric_probe_count - 1
         return f"{self.numeric_probe_start}-{last}"
 
+#: Role names treated as privileged when the configuration does not name its
+#: own. Declared here rather than inferred from which callers succeed:
+#: inferring privilege from success is circular and silently disables BFLA
+#: detection entirely, since the unauthorised caller's success would enrol
+#: its own role among the roles permitted through.
+DEFAULT_PRIVILEGED_ROLES: tuple[str, ...] = (
+    "admin",
+    "administrator",
+    "superuser",
+    "root",
+)
+
+
 @dataclass(frozen=True)
 class DetectionConfig:
     """Thresholds governing when an observation becomes a reported finding."""
 
     min_confidence: str
     require_owner_control: bool
+    privileged_roles: tuple[str, ...] = DEFAULT_PRIVILEGED_ROLES
 
 
 @dataclass(frozen=True)
@@ -291,13 +305,23 @@ def _load_detection(data: dict[str, Any], source: Path) -> DetectionConfig:
         raise ConfigError(
             f"{source}: [detection] key 'min_confidence' must be high, medium, or low"
         )
+
+    # Optional. A target whose administrative role is not called "admin"
+    # names its own here; absent the key, the documented default applies.
+    if "privileged_roles" in table:
+        privileged_roles = _require_string_list(
+            table, "privileged_roles", "detection", source
+        )
+    else:
+        privileged_roles = DEFAULT_PRIVILEGED_ROLES
+
     return DetectionConfig(
         min_confidence=min_confidence,
         require_owner_control=_require_bool(
             table, "require_owner_control", "detection", source
         ),
+        privileged_roles=privileged_roles,
     )
-
 
 def _load_scan(data: dict[str, Any], source: Path) -> ScanConfig:
     table = _require_table(data, "scan", source)
