@@ -18,6 +18,14 @@ from scanner.corpus import (
 )
 from scanner.discovery import DiscoveryError, fetch_inventory
 from scanner.engines import bfla, bola
+from scanner.evaluate import (
+    EvaluationError,
+    build_evaluation,
+    evaluation_path_for,
+    latest_report,
+    load_json,
+    write_evaluation,
+)
 from scanner.evidence import EvidenceLog
 from scanner.http_client import HttpClient, HttpResult
 from scanner.report import build_report, write_report
@@ -32,6 +40,7 @@ EXIT_TARGET_UNREACHABLE = 3
 EXIT_AUTH_FAILED = 4
 EXIT_DISCOVERY_FAILED = 5
 EXIT_NO_OBJECTS = 6
+EXIT_EVALUATION_FAILED = 7
 
 
 def add_config_argument(parser: argparse.ArgumentParser) -> None:
@@ -230,6 +239,37 @@ def cmd_scan(args: argparse.Namespace) -> int:
         if bola_result.findings or bfla_result.findings
         else EXIT_OK
     )
+
+
+def cmd_evaluate(args: argparse.Namespace) -> int:
+    """Score a scan report against the ground-truth manifest.
+
+    The report is scored, never re-run: measurement reads the same artefact a
+    reader of the report would read, so a number quoted in the dissertation
+    can always be traced back to a file on disk and, through its evidence
+    identifiers, to the raw HTTP exchange that produced it.
+    """
+    config = load_config(args.config)
+
+    try:
+        report_file = (
+            Path(args.report)
+            if args.report
+            else latest_report(config.scan.output_dir)
+        )
+        manifest = load_json(Path(args.ground_truth))
+        report = load_json(report_file)
+        document = build_evaluation(manifest, report, report_file)
+    except EvaluationError as exc:
+        print(f"Evaluation error: {exc}", file=sys.stderr)
+        return EXIT_EVALUATION_FAILED
+
+    destination = (
+        Path(args.output) if args.output else evaluation_path_for(report_file)
+    )
+    written = write_evaluation(document, destination)
+    print_evaluation(document, report_file, written)
+    return EXIT_OK
 
 
 def _print_auth_failures(auth_result: AuthResult) -> None:
@@ -615,6 +655,54 @@ def print_scan_result(
     print(f"  Report       : {report_file}")
 
 
+def _format_rate(value: float | None) -> str:
+    """Render a rate, keeping 'undefined' distinct from 'zero'.
+
+    A precision of 0.0 means every finding was wrong. An undefined precision
+    means there were no findings to be right or wrong about. Printing the
+    second as the first would be a different and false claim.
+    """
+    return "n/a" if value is None else f"{value:.3f}"
+
+
+def print_evaluation(
+    document: dict,
+    report_file: Path,
+    evaluation_file: Path,
+) -> None:
+    """Print each endpoint's outcome, then both sets of rates."""
+    print("evaluate  Accuracy against the ground-truth manifest")
+    print(f"  Target        : {document.get('target')}")
+    print(f"  Report        : {report_file}")
+    print(f"  Manifest ver. : {document.get('manifest_version')}")
+
+    print("\n  Per-endpoint outcomes:")
+    for entry in document["endpoints"]:
+        marker = "!" if entry["outcome"] in ("FP", "FN") else " "
+        print(f"   {marker} {entry['outcome']:<9}{entry['endpoint_key']}")
+        print(f"       {entry['label']}: {entry['note']}")
+
+    for section, title in (
+        ("as_run", "As run (every labelled endpoint counts)"),
+        ("detection_only", "Detection only (endpoints actually probed)"),
+    ):
+        scores = document[section]
+        print(f"\n  {title}")
+        print(
+            f"    TP {scores['true_positives']}  "
+            f"FP {scores['false_positives']}  "
+            f"TN {scores['true_negatives']}  "
+            f"FN {scores['false_negatives']}"
+        )
+        print(
+            f"    precision {_format_rate(scores['precision'])}   "
+            f"recall {_format_rate(scores['recall'])}   "
+            f"F1 {_format_rate(scores['f1'])}"
+        )
+
+    print(f"\n  Evaluation written to : {evaluation_file}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser and its subcommands."""
     parser = argparse.ArgumentParser(
@@ -714,6 +802,31 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     scan.set_defaults(handler=cmd_scan)
+
+    evaluate = subparsers.add_parser(
+        "evaluate",
+        help="Score a scan report against the ground-truth manifest.",
+    )
+    add_config_argument(evaluate)
+    evaluate.add_argument(
+        "-r",
+        "--report",
+        default=None,
+        help="Report to score (default: the most recent in the output directory).",
+    )
+    evaluate.add_argument(
+        "-g",
+        "--ground-truth",
+        default="ground_truth.json",
+        help="Path to the ground-truth manifest (default: ground_truth.json).",
+    )
+    evaluate.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Where to write the evaluation (default: beside the report).",
+    )
+    evaluate.set_defaults(handler=cmd_evaluate)
 
     return parser
 
