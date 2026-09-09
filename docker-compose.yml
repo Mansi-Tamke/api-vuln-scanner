@@ -1,4 +1,27 @@
 services:
+  # PostgreSQL — the platform layer's memory. Scan reports, findings, and
+  # evidence references are persisted here so that runs can be compared over
+  # time. Published to loopback only, on 5433 rather than the default 5432,
+  # so it cannot collide with a Postgres already installed on the host.
+  db:
+    image: postgres:17-alpine
+    container_name: api-vuln-db
+    environment:
+      POSTGRES_USER: scanner
+      POSTGRES_PASSWORD: scanner_dev_password
+      POSTGRES_DB: scanner
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scanner -d scanner"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
   testbed:
     build: .
     image: api-vuln-testbed:0.1.0
@@ -14,3 +37,8 @@ services:
       retries: 5
       start_period: 5s
     restart: "no"
+
+# Named volume: the database survives `docker compose down`. Removing it
+# deliberately (`docker compose down -v`) is how you reset to an empty schema.
+volumes:
+  db_data:

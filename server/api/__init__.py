@@ -1,0 +1,1 @@
+"""HTTP API for the platform layer (FastAPI application and its routes)."""
