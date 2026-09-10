@@ -69,6 +69,13 @@ class Settings(BaseSettings):
     # findings; the dashboard's own origin is named instead.
     cors_origins: str = Field(default="http://localhost:3000,http://127.0.0.1:3000")
 
+    # The monitor scheduler. On by default: a platform whose stated purpose is
+    # near-real-time monitoring should monitor unless told not to. Set
+    # SCANNER_SCHEDULER_ENABLED=false to run the API without it, which is what
+    # the test suite in step 3.17 does so that tests never launch real scans.
+    scheduler_enabled: bool = Field(default=True)
+    scheduler_tick_seconds: int = Field(default=5, ge=1, le=300)
+    
     def _resolve(self, value: Path) -> Path:
         """Anchor a relative path at the repository root."""
         return value if value.is_absolute() else REPO_ROOT / value

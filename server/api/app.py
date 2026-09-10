@@ -9,8 +9,9 @@ interface.
 This module owns the application object itself: cross-origin permission for
 the dashboard, a health check that actually checks, and a metadata endpoint.
 The endpoints that serve scans, findings, and evidence live in
-``server.api.routes``; the endpoints that start a scan live in
-``server.api.routes_jobs``. Both are attached below.
+``server.api.routes``; the endpoint that starts a scan lives in
+``server.api.routes_jobs``; the aggregates a dashboard charts live in
+``server.api.routes_metrics``. All three are attached below.
 
 Two safety decisions, both inherited from the rest of the project:
 
@@ -44,9 +45,12 @@ from server import __version__ as server_version
 from server.api.deps import get_session
 from server.api.routes import router
 from server.api.routes_jobs import router as jobs_router
+from server.api.routes_metrics import router as metrics_router
+from server.api.routes_monitors import router as monitors_router
 from server.db import get_engine
 from server.ingest import SUPPORTED_REPORT_SCHEMAS
 from server.models import Evaluation, EvidenceRecord, Finding, Scan, ScanStatus, Target
+from server.scheduler import get_scheduler
 from server.settings import get_settings
 
 API_TITLE = "API Vulnerability Scanner — Platform API"
@@ -60,12 +64,24 @@ API_DESCRIPTION = (
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Start-up and shut-down hooks for the application.
 
+    The monitor scheduler runs in this process, so it starts here and stops
+    here. Tying it to the application's lifetime means there is no way to have
+    a server that answers requests while silently not monitoring: either both
+    are up or neither is.
+
     The engine is disposed on shut-down so that pooled connections are closed
-    rather than left for the database to time out. With the scheduler in step
-    3.9 running in this same process, a restart that abandoned its pool would
+    rather than left for the database to time out. The scheduler holds a
+    connection on every tick, and a restart that abandoned its pool would
     slowly exhaust PostgreSQL's connection limit.
     """
+    settings = get_settings()
+    scheduler = get_scheduler()
+    if settings.scheduler_enabled:
+        scheduler.start()
+
     yield
+
+    scheduler.stop()
     get_engine().dispose()
 
 
@@ -77,11 +93,13 @@ app = FastAPI(
 )
 
 # Routes live in their own modules and are attached here, so this file stays
-# a description of the application rather than a list of handlers. The read
-# endpoints and the control endpoints are separate modules because they differ
-# in kind: one answers questions, the other launches traffic at a target.
+# a description of the application rather than a list of handlers. They are
+# separate modules because they differ in kind: one answers questions about
+# stored records, one launches traffic at a target, one computes aggregates.
 app.include_router(router)
 app.include_router(jobs_router)
+app.include_router(metrics_router)
+app.include_router(monitors_router)
 
 # The dashboard is served from a different port, which makes every request it
 # sends cross-origin. Browsers block those unless the server names the origin
@@ -129,6 +147,9 @@ def health(session: Session = Depends(get_session)) -> Any:
         "database": "reachable",
         "scans": scans,
         "findings": findings,
+        # Reported here because a platform that answers requests while its
+        # scheduler is dead is not healthy, however well the API responds.
+        "scheduler": get_scheduler().status(),
     }
 
 

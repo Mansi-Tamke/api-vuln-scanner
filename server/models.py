@@ -403,3 +403,66 @@ class Evaluation(Base):
     endpoints: Mapped[list | None] = mapped_column(JSONB)
 
     scan: Mapped["Scan"] = relationship(back_populates="evaluations")
+
+class Monitor(Base):
+    """A standing instruction to scan one target on a repeating interval.
+
+    This is what makes the project's "near-real-time" claim literal. Until
+    now every scan happened because a person ran a command or pressed a
+    button; a monitor is the target being watched whether anyone is looking
+    or not.
+
+    **One monitor per target.** ``target_id`` is UNIQUE. Two monitors on one
+    target would contend for the same single-worker lock from step 3.7 and
+    each would spend half its cycles being refused with a conflict — a
+    configuration that looks like it doubles coverage and in fact halves it.
+
+    **The schedule lives here, not in the thread.** ``next_run_at`` is a
+    column, so a restart resumes the schedule instead of resetting every
+    monitor's clock to zero. A scheduler holding its timetable only in memory
+    would, on a service that restarts often, scan far more than configured
+    and never quite when configured.
+
+    **Failure is backed off, not retried blindly.** A target that is down
+    stays down for a while. Re-firing authenticated, potentially
+    state-changing traffic at it every cycle is indistinguishable from a
+    low-grade attack and fills the database with identical failure rows.
+    ``consecutive_failures`` drives the delay that step 3.9b applies.
+    """
+
+    __tablename__ = "monitors"
+    __table_args__ = (
+        UniqueConstraint("target_id", name="uq_monitors_target"),
+        Index("ix_monitors_due", "enabled", "next_run_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    target_id: Mapped[int] = mapped_column(
+        ForeignKey("targets.id", ondelete="CASCADE"), index=True
+    )
+
+    label: Mapped[str | None] = mapped_column(String(128))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    interval_seconds: Mapped[int] = mapped_column(Integer)
+    evaluate: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    #: The scan produced by the most recent cycle, successful or not. Set to
+    #: NULL rather than cascading if that scan is deleted: losing a scan
+    #: should not silently delete the monitor that produced it.
+    last_scan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scans.id", ondelete="SET NULL")
+    )
+    last_error: Mapped[str | None] = mapped_column(Text)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+
+    target: Mapped["Target"] = relationship()
