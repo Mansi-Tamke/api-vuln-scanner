@@ -4,3 +4,6 @@ alembic>=1.13,<2.0
 pydantic-settings>=2.6,<3.0
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.30
+# Optional: server-side PDF rendering. Without it, /report.pdf returns 503
+# with instructions and the HTML report can still be printed from a browser.
+playwright>=1.49

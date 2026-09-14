@@ -49,6 +49,7 @@ from server.api.routes_jobs import router as jobs_router
 from server.api.routes_metrics import router as metrics_router
 from server.api.routes_monitors import router as monitors_router
 from server.api.routes_alerts import router as alerts_router
+from server.api.routes_reports import router as reports_router
 from server.db import get_engine
 from server.events import get_bus
 from server.ingest import SUPPORTED_REPORT_SCHEMAS
@@ -105,6 +106,7 @@ app.include_router(metrics_router)
 app.include_router(monitors_router)
 app.include_router(events_router)
 app.include_router(alerts_router)
+app.include_router(reports_router)
 
 # The dashboard is served from a different port, which makes every request it
 # sends cross-origin. Browsers block those unless the server names the origin

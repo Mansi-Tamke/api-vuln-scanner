@@ -27,7 +27,7 @@ output_dir = "results"
 numeric_probe_start = 100
 numeric_probe_count = 10
 owner_fields = ["owner_id", "owner", "user_id", "created_by", "author_id"]
-allow_state_changing = true
+allow_state_changing = false
 
 [detection]
 # Lowest confidence a finding must reach to be reported. Findings below this
