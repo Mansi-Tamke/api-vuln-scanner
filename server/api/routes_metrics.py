@@ -35,6 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from server.api.deps import get_session
+from server.diffing import compare
 from server.api.schemas import DetectionPolicyOut
 from server.models import Evaluation, Finding, Scan, ScanStatus, Target
 
@@ -179,24 +180,6 @@ def _policy_of(scan: Scan) -> DetectionPolicyOut:
         require_owner_control=scan.require_owner_control,
         allow_state_changing=scan.allow_state_changing,
     )
-
-
-def _untested_endpoints(scan: Scan) -> dict[str, str]:
-    """Endpoints the scan explicitly declined to probe, mapped to the reason.
-
-    Read from Module 2's coverage block rather than inferred. The engine is
-    the only component that knows why it skipped an operation, and it records
-    that reason precisely so a later reader does not have to guess.
-    """
-    coverage = scan.coverage or {}
-    skipped: dict[str, str] = {}
-    for section in ("bfla", "bola"):
-        block = coverage.get(section) or {}
-        for entry in block.get("untested") or []:
-            key = entry.get("endpoint_key")
-            if key:
-                skipped[key] = entry.get("reason", "not tested")
-    return skipped
 
 
 def _latest_completed(session: Session, target_id: int) -> Scan | None:
@@ -454,38 +437,25 @@ def diff(
             detail="the two scans are of different targets and cannot be compared",
         )
 
-    base_findings = {item.finding_ref: item for item in base_scan.findings}
-    head_findings = {item.finding_ref: item for item in head_scan.findings}
-    skipped_by_head = _untested_endpoints(head_scan)
+    # Classified by server.diffing, which the alert engine also calls. One
+    # definition, so a finding this endpoint calls fixed can never be one the
+    # alerting treats as merely unprobed.
+    comparison = compare(base_scan, head_scan)
 
-    new_items = [
-        _entry(finding)
-        for reference, finding in head_findings.items()
-        if reference not in base_findings
+    new_items: list[DiffEntry] = [
+        _entry(change.finding) for change in comparison.new
     ]
-
-    persisting: list[DiffEntry] = []
-    for reference, finding in head_findings.items():
-        previous = base_findings.get(reference)
-        if previous is None:
-            continue
-        changed = (
-            previous.severity.value
-            if previous.severity != finding.severity
-            else None
-        )
-        persisting.append(_entry(finding, severity_changed_from=changed))
-
-    fixed: list[DiffEntry] = []
-    not_tested: list[DiffEntry] = []
-    for reference, finding in base_findings.items():
-        if reference in head_findings:
-            continue
-        reason = skipped_by_head.get(finding.endpoint_key)
-        if reason is not None:
-            not_tested.append(_entry(finding, reason=reason))
-        else:
-            fixed.append(_entry(finding))
+    persisting: list[DiffEntry] = [
+        _entry(change.finding, severity_changed_from=change.severity_changed_from)
+        for change in comparison.persisting
+    ]
+    fixed: list[DiffEntry] = [
+        _entry(change.finding) for change in comparison.fixed
+    ]
+    not_tested: list[DiffEntry] = [
+        _entry(change.finding, reason=change.reason)
+        for change in comparison.not_tested
+    ]
 
     differences = [
         PolicyDifference(setting=name, base=base_value, head=head_value)

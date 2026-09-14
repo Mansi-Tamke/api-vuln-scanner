@@ -44,6 +44,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -466,3 +467,164 @@ class Monitor(Base):
     consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
 
     target: Mapped["Target"] = relationship()
+class AlertDeliveryStatus(StrEnum):
+    """Lifecycle of one attempt to deliver one alert."""
+
+    PENDING = "pending"
+    SENT = "sent"
+    FAILED = "failed"
+
+
+class AlertRule(Base):
+    """A standing instruction to notify someone when a scan finds something.
+
+    The event stream from step 3.10 reaches whoever has the dashboard open.
+    This reaches whoever does not. A monitor that finds a critical flaw at
+    3am is worth very little if the first person to learn of it is whoever
+    opens a browser at nine.
+
+    **Rules are evaluated against stored scans, not against the event bus.**
+    An alert asserts that a defect exists -- a fact about the database, which
+    can be re-derived, re-checked, and defended weeks later. An alert fired
+    from a transient notification could never be explained after the fact,
+    because the thing that caused it would be gone.
+
+    **``target_id`` may be NULL**, meaning every target. A deployment
+    watching one testbed should not have to restate which one, and a
+    deployment watching several should not need a rule per target to say the
+    same thing about all of them.
+    """
+
+    __tablename__ = "alert_rules"
+    __table_args__ = (Index("ix_alert_rules_active", "enabled", "target_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    #: NULL means "any target". SET NULL rather than CASCADE on delete: a
+    #: rule that survives its target as an all-targets rule is visible and
+    #: recoverable; one silently deleted alongside it is neither.
+    target_id: Mapped[int | None] = mapped_column(
+        ForeignKey("targets.id", ondelete="SET NULL"), index=True
+    )
+
+    label: Mapped[str | None] = mapped_column(String(128))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    #: Findings below this severity do not alert. Guarded by the same CHECK
+    #: as the findings table, so a rule cannot name a severity the detector
+    #: is incapable of producing.
+    min_severity: Mapped[Severity] = mapped_column(
+        _enum_column(Severity, "alert_min_severity"), default=Severity.HIGH
+    )
+
+    #: Which transitions are worth a message. A newly appeared defect almost
+    #: always is. A fixed one matters to someone tracking remediation and is
+    #: noise to everyone else, so it is off by default.
+    on_new_finding: Mapped[bool] = mapped_column(Boolean, default=True)
+    on_fixed_finding: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    #: A target that has gone unreachable is the failure most likely to pass
+    #: unnoticed, because it produces no findings for anyone to look at.
+    on_scan_failed: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    #: Where the notification is POSTed. This is an operator-supplied
+    #: outbound URL behind an API with no authentication -- defensible only
+    #: because the service binds to loopback, and a point for the report's
+    #: limitations section.
+    webhook_url: Mapped[str] = mapped_column(Text)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    last_triggered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    last_error: Mapped[str | None] = mapped_column(Text)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+
+    target: Mapped["Target | None"] = relationship()
+
+
+class AlertDelivery(Base):
+    """One alert, and what happened when it was sent.
+
+    **This table is the deduplication.** A defect that persists across twenty
+    scans is one problem, not twenty, and a rule that messaged on every scan
+    would train its reader to ignore it. The tempting fix -- remembering what
+    was already sent -- is wrong in a way that only shows up later: the
+    memory is lost on restart, so the first scan after every deployment
+    re-announces everything as though it were brand new.
+
+    So the suppression lives in the database, as a partial unique index on
+    (rule, dedupe key) restricted to rows that are not yet resolved. A second
+    attempt to raise a standing alert is refused by PostgreSQL rather than
+    checked for by the application, which keeps it correct across a restart
+    and correct if two things try at once.
+
+    **``dedupe_key`` is stable across scans by construction.** It is built
+    from the scanner's own finding identifier, which Module 2 derives from
+    the vulnerability class and the endpoint rather than from a row number:
+    the same defect carries the same identifier on every run, so the same
+    alert is recognisably the same alert.
+
+    **Resolving re-arms it.** When a later scan shows the finding fixed, its
+    delivery row is stamped ``resolved_at`` and stops suppressing. If the
+    defect returns it alerts again -- the correct behaviour, and the whole
+    reason this is a partial index rather than a plain constraint.
+    """
+
+    __tablename__ = "alert_deliveries"
+    __table_args__ = (
+        Index(
+            "uq_alert_deliveries_active",
+            "rule_id",
+            "dedupe_key",
+            unique=True,
+            postgresql_where=text("resolved_at IS NULL"),
+        ),
+        Index("ix_alert_deliveries_scan", "scan_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rule_id: Mapped[int] = mapped_column(
+        ForeignKey("alert_rules.id", ondelete="CASCADE"), index=True
+    )
+
+    #: The scan that raised this alert. SET NULL rather than CASCADE: this
+    #: row is the audit trail of what was announced to whom, and it should
+    #: outlive a scan that someone later pruned.
+    scan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scans.id", ondelete="SET NULL")
+    )
+
+    dedupe_key: Mapped[str] = mapped_column(String(128))
+
+    #: Which rule condition produced this: new_finding, fixed_finding, or
+    #: scan_failed. Recorded so a reader of the table can tell why a message
+    #: was sent without re-running the rule against a database that has since
+    #: moved on.
+    reason: Mapped[str] = mapped_column(String(32))
+
+    status: Mapped[AlertDeliveryStatus] = mapped_column(
+        _enum_column(AlertDeliveryStatus, "alert_delivery_status"),
+        default=AlertDeliveryStatus.PENDING,
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    response_status: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(Text)
+
+    #: The exact body that was POSTed, kept so a delivery can be explained
+    #: later without reconstructing it from current data.
+    payload: Mapped[dict | None] = mapped_column(JSONB)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    rule: Mapped["AlertRule"] = relationship()

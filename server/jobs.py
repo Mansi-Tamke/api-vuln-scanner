@@ -22,9 +22,14 @@ would be a wrong one, and the wrongness would be invisible in the report.
 
 **Every transition is announced here, not at the HTTP layer.** The scheduler
 starts monitored scans through this same registry, so publishing from inside
-it means an autonomous scan reaches a watching dashboard exactly like a
-manually requested one. Announcing from the route instead would have covered
-only the scans a human asked for.
+it means an autonomous scan reaches a watching dashboard exactly like one a
+person requested.
+
+**Alerting runs on its own thread.** A webhook that has gone away costs the
+full timeout per attempt. Run inline, that would hold the single scan worker
+for as long as a minute and delay the next queued scan — letting someone
+else's broken endpoint slow down the scanning. So a finished scan is handed
+to a separate worker and the scan thread moves on.
 """
 
 from __future__ import annotations
@@ -40,6 +45,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from server.delivery import process_scan
 from server.events import EventType, get_bus
 from server.models import ScanStatus
 from server.runner import run_scan
@@ -94,6 +100,29 @@ class ScanJob:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+#: Alerting happens here rather than on the scan worker, so a slow or dead
+#: webhook cannot delay the next scan. One worker, so alerts for consecutive
+#: scans are processed in order rather than racing each other.
+_alert_executor = ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="alert-worker"
+)
+
+
+def _run_alerts(scan_id: int) -> None:
+    """Evaluate and deliver alerts for a finished scan.
+
+    Swallows everything. This runs after the scan is already stored and
+    already reported; a fault in notification must never be able to change
+    the recorded outcome of work that actually succeeded.
+    """
+    try:
+        result = process_scan(scan_id)
+        if any(result.values()):
+            logger.info("scan %s alerting: %s", scan_id, result)
+    except Exception:
+        logger.exception("alerting failed for scan %s", scan_id)
 
 
 def _announce(event_type: EventType, job: ScanJob, **extra: Any) -> None:
@@ -274,6 +303,11 @@ class JobRegistry:
                     else None
                 ),
             )
+
+        # Handed off, not awaited. A failed scan alerts too: a target that
+        # stopped answering is exactly the outage worth being told about.
+        if finished is not None and finished.scan_id is not None:
+            _alert_executor.submit(_run_alerts, finished.scan_id)
 
 
 #: One registry per process, shared by every request.
