@@ -44,10 +44,12 @@ from scanner import __version__ as scanner_version
 from server import __version__ as server_version
 from server.api.deps import get_session
 from server.api.routes import router
+from server.api.routes_events import router as events_router
 from server.api.routes_jobs import router as jobs_router
 from server.api.routes_metrics import router as metrics_router
 from server.api.routes_monitors import router as monitors_router
 from server.db import get_engine
+from server.events import get_bus
 from server.ingest import SUPPORTED_REPORT_SCHEMAS
 from server.models import Evaluation, EvidenceRecord, Finding, Scan, ScanStatus, Target
 from server.scheduler import get_scheduler
@@ -100,6 +102,7 @@ app.include_router(router)
 app.include_router(jobs_router)
 app.include_router(metrics_router)
 app.include_router(monitors_router)
+app.include_router(events_router)
 
 # The dashboard is served from a different port, which makes every request it
 # sends cross-origin. Browsers block those unless the server names the origin
@@ -150,7 +153,11 @@ def health(session: Session = Depends(get_session)) -> Any:
         # Reported here because a platform that answers requests while its
         # scheduler is dead is not healthy, however well the API responds.
         "scheduler": get_scheduler().status(),
-    }
+        # A non-zero dropped count means a subscriber could not keep up and
+        # lost events. Surfaced rather than hidden: a dashboard showing a
+        # stale picture should be diagnosable from the health endpoint.
+        "events": get_bus().status(),
+    } 
 
 
 @app.get("/api/meta", tags=["system"], summary="What this deployment holds")

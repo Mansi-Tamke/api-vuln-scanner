@@ -4,8 +4,8 @@ A scan of the testbed takes about five seconds. Against a real API it can take
 minutes. An HTTP request that waits for it would hold the connection open the
 whole time, time out in most proxies, and give the dashboard nothing to
 display while it waited. So the request *starts* the work and returns
-immediately with a job identifier; the client polls, or in step 3.10 listens
-on the event stream.
+immediately with a job identifier; the client polls, or listens on the event
+stream in ``server.api.routes_events``.
 
 **A job is not a scan.** The job is the request to do work and lives in this
 process's memory; the scan is the durable result and lives in PostgreSQL. If
@@ -19,10 +19,17 @@ different identities receive from the same endpoint, and a state-changing
 probe from a second scan arriving between those comparisons would change the
 target underneath the first one. The result would not be a slow scan; it
 would be a wrong one, and the wrongness would be invisible in the report.
+
+**Every transition is announced here, not at the HTTP layer.** The scheduler
+starts monitored scans through this same registry, so publishing from inside
+it means an autonomous scan reaches a watching dashboard exactly like a
+manually requested one. Announcing from the route instead would have covered
+only the scans a human asked for.
 """
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from collections import OrderedDict
@@ -31,9 +38,13 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
+from server.events import EventType, get_bus
 from server.models import ScanStatus
 from server.runner import run_scan
+
+logger = logging.getLogger(__name__)
 
 #: How many finished jobs to remember. The scans themselves are permanent;
 #: this is only the recent activity a dashboard shows while it is open.
@@ -85,6 +96,31 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _announce(event_type: EventType, job: ScanJob, **extra: Any) -> None:
+    """Publish a job transition, absorbing any failure in doing so.
+
+    The scan is the work; the event is a courtesy to whoever is watching. A
+    fault in the notification path must never propagate into the worker and
+    fail a scan that actually succeeded, so this swallows and logs instead of
+    raising.
+    """
+    try:
+        get_bus().publish(
+            event_type,
+            job_id=job.job_id,
+            target=job.target,
+            state=job.state.value,
+            scan_id=job.scan_id,
+            findings=job.findings,
+            error=job.error,
+            **extra,
+        )
+    except Exception:
+        logger.exception(
+            "could not publish %s for job %s", event_type.value, job.job_id
+        )
+
+
 class JobRegistry:
     """Tracks requested scans and runs them one at a time.
 
@@ -92,6 +128,10 @@ class JobRegistry:
     thread and the request threads touch the same dictionary, and without the
     lock a poll arriving while a job transitions could observe a job that is
     neither running nor finished.
+
+    Events are published outside the lock. Publishing walks the subscriber
+    list, and holding the job lock across that would let the notification path
+    delay a status poll.
     """
 
     def __init__(self, max_history: int = MAX_JOB_HISTORY) -> None:
@@ -130,6 +170,9 @@ class JobRegistry:
             self._jobs[job.job_id] = job
             self._prune()
 
+        # Announced before the work is handed to the executor, so that the
+        # queued event cannot arrive after the started event it precedes.
+        _announce(EventType.JOB_QUEUED, job)
         self._executor.submit(self._run, job.job_id)
         return job
 
@@ -154,11 +197,15 @@ class JobRegistry:
                     return job
         return None
 
-    def _update(self, job_id: str, **changes) -> None:
+    def _update(self, job_id: str, **changes) -> ScanJob | None:
+        """Apply changes and return the updated job, or None if it is gone."""
         with self._lock:
             existing = self._jobs.get(job_id)
-            if existing is not None:
-                self._jobs[job_id] = replace(existing, **changes)
+            if existing is None:
+                return None
+            updated = replace(existing, **changes)
+            self._jobs[job_id] = updated
+            return updated
 
     def _prune(self) -> None:
         """Drop the oldest finished jobs once history exceeds the limit.
@@ -179,7 +226,9 @@ class JobRegistry:
         if job is None:
             return
 
-        self._update(job_id, state=JobState.RUNNING, started_at=_now())
+        running = self._update(job_id, state=JobState.RUNNING, started_at=_now())
+        if running is not None:
+            _announce(EventType.JOB_STARTED, running)
 
         try:
             result = run_scan(job.config_path, evaluate=job.evaluate)
@@ -188,12 +237,14 @@ class JobRegistry:
             # uncaught exception would vanish into the executor and leave the
             # job stuck at "running" forever. Recording the class and message
             # turns a silent hang into a reportable failure.
-            self._update(
+            crashed = self._update(
                 job_id,
                 state=JobState.FAILED,
                 finished_at=_now(),
                 error=f"{type(exc).__name__}: {exc}",
             )
+            if crashed is not None:
+                _announce(EventType.JOB_FAILED, crashed)
             return
 
         # A scan that ran but could not reach its target is a failed job with
@@ -203,7 +254,7 @@ class JobRegistry:
             if result.status is ScanStatus.FAILED
             else JobState.SUCCEEDED
         )
-        self._update(
+        finished = self._update(
             job_id,
             state=state,
             finished_at=_now(),
@@ -211,6 +262,18 @@ class JobRegistry:
             findings=result.findings,
             error=result.error,
         )
+        if finished is not None:
+            _announce(
+                EventType.JOB_FAILED
+                if state is JobState.FAILED
+                else EventType.JOB_SUCCEEDED,
+                finished,
+                duration_seconds=(
+                    (finished.finished_at - finished.started_at).total_seconds()
+                    if finished.started_at and finished.finished_at
+                    else None
+                ),
+            )
 
 
 #: One registry per process, shared by every request.

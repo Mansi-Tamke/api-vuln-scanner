@@ -43,6 +43,7 @@ from sqlalchemy import select
 
 from scanner.config import ConfigError, load_config
 from server.db import session_scope
+from server.events import EventType, get_bus
 from server.jobs import JobConflict, JobState, get_registry
 from server.models import Monitor, ScanStatus
 from server.settings import get_settings
@@ -62,6 +63,20 @@ MAX_BACKOFF_DOUBLINGS = 6
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _announce(event_type: EventType, **data: object) -> None:
+    """Publish a scheduler event, absorbing any failure in doing so.
+
+    This runs on the scheduler thread, inside a database session. An
+    exception escaping here would abort the tick and leave monitors
+    un-reaped, so a fault in the notification path is logged and dropped
+    rather than allowed to break the scheduling it was reporting on.
+    """
+    try:
+        get_bus().publish(event_type, **data)
+    except Exception:
+        logger.exception("could not publish %s", event_type.value)
 
 
 def backoff_seconds(interval_seconds: int, consecutive_failures: int) -> int:
@@ -206,11 +221,22 @@ class Scheduler:
                     candidate = _now() + timedelta(seconds=delay)
                     if monitor.next_run_at is None or candidate > monitor.next_run_at:
                         monitor.next_run_at = candidate
-                    logger.warning(
+                        logger.warning(
                         "monitor %s failed (%s consecutive); next attempt in %ss",
                         monitor_id,
                         monitor.consecutive_failures,
                         delay,
+                    )
+                    _announce(
+                        EventType.MONITOR_BACKOFF,
+                        monitor_id=monitor_id,
+                        consecutive_failures=monitor.consecutive_failures,
+                        retry_in_seconds=delay,
+                        next_run_at=monitor.next_run_at.isoformat()
+                        if monitor.next_run_at
+                        else None,
+                        error=job.error,
+                        phase="after_scan",
                     )
 
         with self._lock:
@@ -297,6 +323,16 @@ class Scheduler:
                     job.job_id,
                     target_url,
                 )
+                _announce(
+                    EventType.MONITOR_DISPATCHED,
+                    monitor_id=monitor.id,
+                    job_id=job.job_id,
+                    target=target_url,
+                    interval_seconds=monitor.interval_seconds,
+                    next_run_at=monitor.next_run_at.isoformat()
+                    if monitor.next_run_at
+                    else None,
+                )
 
     def _record_dispatch_failure(self, monitor: Monitor, reason: str) -> None:
         """Mark a monitor that could not even be started, and back it off."""
@@ -308,6 +344,17 @@ class Scheduler:
         monitor.next_run_at = _now() + timedelta(seconds=delay)
         monitor.updated_at = _now()
         logger.error("monitor %s not dispatched: %s", monitor.id, reason)
+        # Announced separately from the post-scan case: this monitor never
+        # reached the target at all, so no job event will explain its silence.
+        _announce(
+            EventType.MONITOR_BACKOFF,
+            monitor_id=monitor.id,
+            consecutive_failures=monitor.consecutive_failures,
+            retry_in_seconds=delay,
+            next_run_at=monitor.next_run_at.isoformat(),
+            error=reason,
+            phase="before_scan",
+        )
 
 
 #: One scheduler per process.
