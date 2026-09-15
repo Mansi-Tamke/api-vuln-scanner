@@ -1,0 +1,573 @@
+{
+  "schema_version": "1.0",
+  "tool": {
+    "name": "zap",
+    "version": "stable",
+    "kind": "container",
+    "image": "ghcr.io/zaproxy/zaproxy:stable"
+  },
+  "target": {
+    "name": "testbed",
+    "base_url": "http://host.docker.internal:8010"
+  },
+  "invocation": "docker run --rm -e ZAP_AUTH_HEADER_VALUE=<redacted> -v D:\\api-vuln-scanner\\bench_results\\zap:/zap/wrk:rw ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t http://host.docker.internal:8010/openapi.json -f openapi -a -J zap-testbed-r04.json",
+  "repeat": 4,
+  "started_at": "2026-09-15T06:41:36.226620+00:00",
+  "finished_at": "2026-09-15T06:43:35.033861+00:00",
+  "duration_seconds": 118.807,
+  "exit_code": 2,
+  "requests_issued": null,
+  "findings": [
+    {
+      "endpoint_key": "GET /auth/me",
+      "method": "GET",
+      "path_template": "/auth/me",
+      "raw_endpoint": "http://host.docker.internal:8010/auth/me",
+      "vulnerability_class": null,
+      "native_id": "90004",
+      "native_name": "Cross-Origin-Resource-Policy Header Missing or Invalid",
+      "severity": "low",
+      "confidence": "2",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "GET /health",
+      "method": "GET",
+      "path_template": "/health",
+      "raw_endpoint": "http://host.docker.internal:8010/health",
+      "vulnerability_class": null,
+      "native_id": "90004",
+      "native_name": "Cross-Origin-Resource-Policy Header Missing or Invalid",
+      "severity": "low",
+      "confidence": "2",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "GET /vulnerable/admin/users",
+      "method": "GET",
+      "path_template": "/vulnerable/admin/users",
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin/users",
+      "vulnerability_class": null,
+      "native_id": "90004",
+      "native_name": "Cross-Origin-Resource-Policy Header Missing or Invalid",
+      "severity": "low",
+      "confidence": "2",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "GET /auth/me",
+      "method": "GET",
+      "path_template": "/auth/me",
+      "raw_endpoint": "http://host.docker.internal:8010/auth/me",
+      "vulnerability_class": null,
+      "native_id": "10021",
+      "native_name": "X-Content-Type-Options Header Missing",
+      "severity": "low",
+      "confidence": "2",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "GET /health",
+      "method": "GET",
+      "path_template": "/health",
+      "raw_endpoint": "http://host.docker.internal:8010/health",
+      "vulnerability_class": null,
+      "native_id": "10021",
+      "native_name": "X-Content-Type-Options Header Missing",
+      "severity": "low",
+      "confidence": "2",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "GET /vulnerable/admin/users",
+      "method": "GET",
+      "path_template": "/vulnerable/admin/users",
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin/users",
+      "vulnerability_class": null,
+      "native_id": "10021",
+      "native_name": "X-Content-Type-Options Header Missing",
+      "severity": "low",
+      "confidence": "2",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "DELETE /secure/admin/documents/{document_id}",
+      "method": "DELETE",
+      "path_template": "/secure/admin/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/documents/10",
+      "vulnerability_class": null,
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "DELETE /vulnerable/admin/documents/{document_id}",
+      "method": "DELETE",
+      "path_template": "/vulnerable/admin/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin/documents/10",
+      "vulnerability_class": null,
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /secure/admin/documents/{document_id}",
+      "method": "GET",
+      "path_template": "/secure/admin/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/documents/5644580454434247973",
+      "vulnerability_class": null,
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /secure/admin/users",
+      "method": "GET",
+      "path_template": "/secure/admin/users",
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/users",
+      "vulnerability_class": null,
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /secure/documents/{document_id}",
+      "method": "GET",
+      "path_template": "/secure/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/secure/documents/10",
+      "vulnerability_class": null,
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /vulnerable/admin/documents/{document_id}",
+      "method": "GET",
+      "path_template": "/vulnerable/admin/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin/documents/5138533766313879203",
+      "vulnerability_class": null,
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /vulnerable/documents/{document_id}",
+      "method": "GET",
+      "path_template": "/vulnerable/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/documents/10",
+      "vulnerability_class": null,
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "POST /auth/login",
+      "method": "POST",
+      "path_template": "/auth/login",
+      "raw_endpoint": "http://host.docker.internal:8010/auth/login",
+      "vulnerability_class": null,
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "POST /auth/login",
+      "method": "POST",
+      "path_template": "/auth/login",
+      "raw_endpoint": "http://host.docker.internal:8010/auth/login",
+      "vulnerability_class": null,
+      "native_id": "10111",
+      "native_name": "Authentication Request Identified",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "DELETE /secure/admin/documents/{document_id}",
+      "method": "DELETE",
+      "path_template": "/secure/admin/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/documents/10",
+      "vulnerability_class": null,
+      "native_id": "10049",
+      "native_name": "Non-Storable Content",
+      "severity": "informational",
+      "confidence": "2",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /health",
+      "method": "GET",
+      "path_template": "/health",
+      "raw_endpoint": "http://host.docker.internal:8010/health",
+      "vulnerability_class": null,
+      "native_id": "10049",
+      "native_name": "Non-Storable Content",
+      "severity": "informational",
+      "confidence": "2",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /secure/admin/users",
+      "method": "GET",
+      "path_template": "/secure/admin/users",
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/users",
+      "vulnerability_class": null,
+      "native_id": "10049",
+      "native_name": "Non-Storable Content",
+      "severity": "informational",
+      "confidence": "2",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /vulnerable/documents/{document_id}",
+      "method": "GET",
+      "path_template": "/vulnerable/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/documents/10",
+      "vulnerability_class": null,
+      "native_id": "10049",
+      "native_name": "Non-Storable Content",
+      "severity": "informational",
+      "confidence": "2",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "POST /auth/login",
+      "method": "POST",
+      "path_template": "/auth/login",
+      "raw_endpoint": "http://host.docker.internal:8010/auth/login",
+      "vulnerability_class": null,
+      "native_id": "10049",
+      "native_name": "Non-Storable Content",
+      "severity": "informational",
+      "confidence": "2",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "DELETE /secure/admin/documents/{document_id}",
+      "method": "DELETE",
+      "path_template": "/secure/admin/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/documents/10",
+      "vulnerability_class": null,
+      "native_id": "90005",
+      "native_name": "Sec-Fetch-Dest Header is Missing",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "GET /health",
+      "method": "GET",
+      "path_template": "/health",
+      "raw_endpoint": "http://host.docker.internal:8010/health",
+      "vulnerability_class": null,
+      "native_id": "90005",
+      "native_name": "Sec-Fetch-Dest Header is Missing",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "GET /secure/admin/users",
+      "method": "GET",
+      "path_template": "/secure/admin/users",
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/users",
+      "vulnerability_class": null,
+      "native_id": "90005",
+      "native_name": "Sec-Fetch-Dest Header is Missing",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": false
+    },
+    {
+      "endpoint_key": "GET /vulnerable/documents/{document_id}",
+      "method": "GET",
+      "path_template": "/vulnerable/documents/{document_id}",
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/documents/10",
+      "vulnerability_class": null,
+      "native_id": "90005",
+      "native_name": "Sec-Fetch-Dest Header is Missing",
+      "severity": "informational",
+      "confidence": "3",
+      "has_evidence": false
+    }
+  ],
+  "unmapped": [
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/openapi.json",
+      "method": "GET",
+      "native_id": "90004",
+      "native_name": "Cross-Origin-Resource-Policy Header Missing or Invalid",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/openapi.json",
+      "method": "GET",
+      "native_id": "10021",
+      "native_name": "X-Content-Type-Options Header Missing",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/4784127955532126328",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/auth",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/auth/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/auth/3115016092250895854",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/auth/actuator/health",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/447730645085820947",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/5415203086612664648",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/documents",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/admin/documents/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/documents",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/secure/documents/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/1206767742630794146",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin/6134874207486145181",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin/documents",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/admin/documents/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/documents",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/vulnerable/documents/",
+      "method": "GET",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/computeMetadata/v1/",
+      "method": "POST",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/latest/meta-data/",
+      "method": "POST",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/metadata/instance",
+      "method": "POST",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/metadata/v1",
+      "method": "POST",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/opc/v1/instance/",
+      "method": "POST",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/opc/v2/instance/",
+      "method": "POST",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    },
+    {
+      "raw_endpoint": "http://host.docker.internal:8010/openstack/latest/meta_data.json",
+      "method": "POST",
+      "native_id": "100000",
+      "native_name": "A Client Error response code was returned by the server",
+      "reason": "path not present in the target's OpenAPI document"
+    }
+  ],
+  "notes": [
+    "authenticated as alice (verified before scanning)",
+    "spec URLs imported: 20",
+    "distinct URLs in report: 54",
+    "scan rules passed: 119",
+    "console output: bench_results\\zap\\zap-testbed-r04-stdout.txt",
+    "single static identity: ZAP cannot hold several identities at once",
+    "fixture: intact"
+  ]
+}

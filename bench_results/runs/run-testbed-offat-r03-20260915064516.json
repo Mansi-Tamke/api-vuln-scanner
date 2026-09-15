@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "tool": {
+    "name": "offat",
+    "version": "offat 0.19.4",
+    "kind": "python",
+    "image": ""
+  },
+  "target": {
+    "name": "testbed",
+    "base_url": "http://127.0.0.1:8010"
+  },
+  "invocation": ".venv-offat\\Scripts\\offat.exe -f http://127.0.0.1:8010/openapi.json --server http://127.0.0.1:8010 -H Authorization: <redacted> -o bench_results\\offat\\offat-testbed-r03.json -of json -rl 50",
+  "repeat": 3,
+  "started_at": "2026-09-15T06:45:16.394783+00:00",
+  "finished_at": "2026-09-15T06:45:20.243866+00:00",
+  "duration_seconds": 3.849,
+  "exit_code": 0,
+  "requests_issued": 146,
+  "findings": [
+    {
+      "endpoint_key": "POST /auth/login",
+      "method": "POST",
+      "path_template": "/auth/login",
+      "raw_endpoint": "http://127.0.0.1:8010/auth/login",
+      "vulnerability_class": null,
+      "native_id": "401",
+      "native_name": "Data Exposure",
+      "severity": null,
+      "confidence": null,
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /auth/me",
+      "method": "GET",
+      "path_template": "/auth/me",
+      "raw_endpoint": "http://127.0.0.1:8010/auth/me",
+      "vulnerability_class": "BFLA",
+      "native_id": "200",
+      "native_name": "Missing Authentication Test with Fuzzed Params",
+      "severity": null,
+      "confidence": null,
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /vulnerable/admin/users",
+      "method": "GET",
+      "path_template": "/vulnerable/admin/users",
+      "raw_endpoint": "http://127.0.0.1:8010/vulnerable/admin/users",
+      "vulnerability_class": "BFLA",
+      "native_id": "200",
+      "native_name": "Missing Authentication Test with Fuzzed Params",
+      "severity": null,
+      "confidence": null,
+      "has_evidence": true
+    }
+  ],
+  "unmapped": [],
+  "notes": [
+    "authenticated as alice (verified before scanning)",
+    "profile: default (out of the box)",
+    "test cases executed: 146",
+    "console output: bench_results\\offat\\offat-testbed-r03-stdout.txt",
+    "the two-actor Broken Access Control test does not run without a test-data configuration",
+    "fixture: intact"
+  ]
+}

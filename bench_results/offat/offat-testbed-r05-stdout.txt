@@ -1,0 +1,313 @@
+
+      _/|       |\_
+     /  |       |  \
+    |    \     /    |
+    |  \ /     \ /  |
+    | \  |     |  / |
+    | \ _\_/^\_/_ / |
+    |    --\//--    |
+     \_  \     /  _/
+       \__  |  __/
+          \ _ /
+         _/   \_
+        / _/|\_ \
+         /  |  \
+          / v \
+          OFFAT
+    
+[12:15:39] INFO     Checking whether host 127.0.0.1:8010 is  tester_utils.py:50
+                    available                                                  
+           INFO     Host returned status code: 404           tester_utils.py:65
+           INFO     Host 127.0.0.1:8010 is up                     handler.py:66
+           INFO     Checking for Unsupported HTTP Methods/Verbs  handler.py:269
+           INFO     Tests Generated: 45                      tester_utils.py:83
+           INFO     Checking for SQLi vulnerability              handler.py:269
+           INFO     Tests Generated: 45                      tester_utils.py:83
+[12:15:40] INFO     Checking for SQLi vulnerability in URI Path  handler.py:269
+           INFO     Tests Generated: 20                      tester_utils.py:83
+[12:15:41] INFO     Checking for OS Command Injection            handler.py:269
+                    Vulnerability with fuzzed params and                       
+                    checking response body                                     
+           INFO     Tests Generated: 3                       tester_utils.py:83
+           INFO     Checking for XSS/HTML Injection              handler.py:269
+                    Vulnerability with fuzzed params and                       
+                    checking response body                                     
+           INFO     Tests Generated: 3                       tester_utils.py:83
+           INFO     Checking for BOLA in PATH using fuzzed       handler.py:269
+                    params                                                     
+           INFO     Tests Generated: 4                       tester_utils.py:83
+           INFO     Checking for BOLA in PATH with trailing      handler.py:269
+                    slash and id using fuzzed params                           
+           INFO     Tests Generated: 9                       tester_utils.py:83
+           INFO     Checking for Mass Assignment Vulnerability   handler.py:269
+                    with fuzzed params and checking response                   
+                    status codes:                                              
+           INFO     Tests Generated: 1                       tester_utils.py:83
+           INFO     Checking for SSTI vulnerability with fuzzed  handler.py:269
+                    params and checking response body                          
+           INFO     Tests Generated: 9                       tester_utils.py:83
+           INFO     Checking for Missing Authorization           handler.py:269
+           INFO     Tests Generated: 7                       tester_utils.py:83
+           INFO     Generated JSON format report.               generator.py:90
+           INFO     Writing report to file:                    generator.py:108
+                    bench_results\offat\offat-testbed-r05.json                 
+           INFO     Generated TABLE format report.              generator.py:90
+┌─────────┬─────────┬───────┬─────────┬────────┬─────────┬────────┬─────────┐
+│         │         │       │ malicio │        │         │        │         │
+│ data_le │ endpoin │       │ us_payl │        │ status_ │ vuln_d │ vulnera │
+│ ak      │ t       │ error │ oad     │ method │ code    │ etails │ ble     │
+├─────────┼─────────┼───────┼─────────┼────────┼─────────┼────────┼─────────┤
+│ Leak    │ /auth/l │ False │ ' OR    │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ 1=1 ;-- │        │         │ ters   │         │
+│         │         │       │         │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SQLi   │         │
+│         │         │       │         │        │         │ Payloa │         │
+│         │         │       │         │        │         │ d      │         │
+│ Leak    │ /auth/l │ False │ ' UNION │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ SELECT  │        │         │ ters   │         │
+│         │         │       │ 1,2,3   │        │         │ are    │         │
+│         │         │       │ -- -    │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SQLi   │         │
+│         │         │       │         │        │         │ Payloa │         │
+│         │         │       │         │        │         │ d      │         │
+│ Leak    │ /auth/l │ False │ ' OR    │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ '1'='1- │        │         │ ters   │         │
+│         │         │       │ -       │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SQLi   │         │
+│         │         │       │         │        │         │ Payloa │         │
+│         │         │       │         │        │         │ d      │         │
+│ Leak    │ /auth/l │ False │ ' AND   │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ (SELECT │        │         │ ters   │         │
+│         │         │       │ * FROM  │        │         │ are    │         │
+│         │         │       │ (SELECT │        │         │ not    │         │
+│         │         │       │ (SLEEP( │        │         │ vulner │         │
+│         │         │       │ 5)))abc │        │         │ able   │         │
+│         │         │       │ )       │        │         │ to     │         │
+│         │         │       │         │        │         │ SQLi   │         │
+│         │         │       │         │        │         │ Payloa │         │
+│         │         │       │         │        │         │ d      │         │
+│ Leak    │ /auth/l │ False │ ' AND   │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ SLEEP(5 │        │         │ ters   │         │
+│         │         │       │ ) --    │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SQLi   │         │
+│         │         │       │         │        │         │ Payloa │         │
+│         │         │       │         │        │         │ d      │         │
+│ Leak    │ /auth/l │ False │ cat     │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ /etc/pa │        │         │ ters   │         │
+│         │         │       │ sswd    │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to OS  │         │
+│         │         │       │         │        │         │ Comman │         │
+│         │         │       │         │        │         │ d      │         │
+│         │         │       │         │        │         │ Inject │         │
+│         │         │       │         │        │         │ ion    │         │
+│ Leak    │ /auth/l │ False │ cat     │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ /etc/sh │        │         │ ters   │         │
+│         │         │       │ adow    │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to OS  │         │
+│         │         │       │         │        │         │ Comman │         │
+│         │         │       │         │        │         │ d      │         │
+│         │         │       │         │        │         │ Inject │         │
+│         │         │       │         │        │         │ ion    │         │
+│ Leak    │ /auth/l │ False │ ls -la  │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │         │        │         │ ters   │         │
+│         │         │       │         │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to OS  │         │
+│         │         │       │         │        │         │ Comman │         │
+│         │         │       │         │        │         │ d      │         │
+│         │         │       │         │        │         │ Inject │         │
+│         │         │       │         │        │         │ ion    │         │
+│ Leak    │ /auth/l │ False │ <script │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ >confir │        │         │ ters   │         │
+│         │         │       │ m(1)</s │        │         │ are    │         │
+│         │         │       │ cript>  │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ XSS/HT │         │
+│         │         │       │         │        │         │ ML     │         │
+│         │         │       │         │        │         │ Inject │         │
+│         │         │       │         │        │         │ ion    │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ <script │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ >alert( │        │         │ ters   │         │
+│         │         │       │ 1)</scr │        │         │ are    │         │
+│         │         │       │ ipt>    │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ XSS/HT │         │
+│         │         │       │         │        │         │ ML     │         │
+│         │         │       │         │        │         │ Inject │         │
+│         │         │       │         │        │         │ ion    │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ <img    │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ src=x   │        │         │ ters   │         │
+│         │         │       │ onerror │        │         │ are    │         │
+│         │         │       │ ='javas │        │         │ not    │         │
+│         │         │       │ cript:c │        │         │ vulner │         │
+│         │         │       │ onfirm( │        │         │ able   │         │
+│         │         │       │ 1),>    │        │         │ to     │         │
+│         │         │       │         │        │         │ XSS/HT │         │
+│         │         │       │         │        │         │ ML     │         │
+│         │         │       │         │        │         │ Inject │         │
+│         │         │       │         │        │         │ ion    │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ 🐛 -    │ POST   │ 401     │ Endpoi │ False ✓ │
+│ Found × │ ogin    │       │         │        │         │ nt     │         │
+│         │         │       │         │        │         │ might  │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ BOPLA  │         │
+│ Leak    │ /auth/l │ False │ ${7777+ │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ 99999}  │        │         │ ters   │         │
+│         │         │       │         │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ {{7*'7' │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ }}      │        │         │ ters   │         │
+│         │         │       │         │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ {{7*'7' │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ }}      │        │         │ ters   │         │
+│         │         │       │         │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ {{      │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ '<scrip │        │         │ ters   │         │
+│         │         │       │ t>confi │        │         │ are    │         │
+│         │         │       │ rm(1337 │        │         │ not    │         │
+│         │         │       │ )</scri │        │         │ vulner │         │
+│         │         │       │ pt>' }} │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ {{      │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ '<scrip │        │         │ ters   │         │
+│         │         │       │ t>confi │        │         │ are    │         │
+│         │         │       │ rm(1337 │        │         │ not    │         │
+│         │         │       │ )</scri │        │         │ vulner │         │
+│         │         │       │ pt>' |  │        │         │ able   │         │
+│         │         │       │ safe }} │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ {{'owas │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ p       │        │         │ ters   │         │
+│         │         │       │ offat'. │        │         │ are    │         │
+│         │         │       │ toUpper │        │         │ not    │         │
+│         │         │       │ Case()} │        │         │ vulner │         │
+│         │         │       │ }       │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ {{'owas │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ p       │        │         │ ters   │         │
+│         │         │       │ offat'  │        │         │ are    │         │
+│         │         │       │ | upper │        │         │ not    │         │
+│         │         │       │ }}      │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ <%=     │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │ system( │        │         │ ters   │         │
+│         │         │       │ 'cat    │        │         │ are    │         │
+│         │         │       │ /etc/pa │        │         │ not    │         │
+│         │         │       │ sswd')  │        │         │ vulner │         │
+│         │         │       │ %>      │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ Leak    │ /auth/l │ False │ *{7*7}  │ POST   │ 401     │ Parame │ False ✓ │
+│ Found × │ ogin    │       │         │        │         │ ters   │         │
+│         │         │       │         │        │         │ are    │         │
+│         │         │       │         │        │         │ not    │         │
+│         │         │       │         │        │         │ vulner │         │
+│         │         │       │         │        │         │ able   │         │
+│         │         │       │         │        │         │ to     │         │
+│         │         │       │         │        │         │ SSTI   │         │
+│         │         │       │         │        │         │ Attack │         │
+│ No Leak │ /auth/m │ False │ Securit │ GET    │ 200     │ Endpoi │ True ×  │
+│ ✓       │ e       │       │ y       │        │         │ nt     │         │
+│         │         │       │ Payload │        │         │ fails  │         │
+│         │         │       │ Missing │        │         │ to     │         │
+│         │         │       │         │        │         │ implem │         │
+│         │         │       │         │        │         │ ent    │         │
+│         │         │       │         │        │         │ securi │         │
+│         │         │       │         │        │         │ ty     │         │
+│         │         │       │         │        │         │ authen │         │
+│         │         │       │         │        │         │ ticati │         │
+│         │         │       │         │        │         │ on as  │         │
+│         │         │       │         │        │         │ define │         │
+│         │         │       │         │        │         │ d      │         │
+│ No Leak │ /vulner │ False │ Securit │ GET    │ 200     │ Endpoi │ True ×  │
+│ ✓       │ able/ad │       │ y       │        │         │ nt     │         │
+│         │ min/use │       │ Payload │        │         │ fails  │         │
+│         │ rs      │       │ Missing │        │         │ to     │         │
+│         │         │       │         │        │         │ implem │         │
+│         │         │       │         │        │         │ ent    │         │
+│         │         │       │         │        │         │ securi │         │
+│         │         │       │         │        │         │ ty     │         │
+│         │         │       │         │        │         │ authen │         │
+│         │         │       │         │        │         │ ticati │         │
+│         │         │       │         │        │         │ on as  │         │
+│         │         │       │         │        │         │ define │         │
+│         │         │       │         │        │         │ d      │         │
+└─────────┴─────────┴───────┴─────────┴────────┴─────────┴────────┴─────────┘
+───────────────────────────────────────────────────────────────────────────────
+The columns for 'data_leak' and 'vulnerable' in the table represent independent
+aspects. It's possible for there to be a data leak in the endpoint, yet the 
+result for that endpoint may still be marked as 'Success'. This is because the 
+'vulnerable' column doesn't necessarily reflect the overall test result; it may
+indicate success even in the presence of a data leak.
+───────────────────────────────────────────────────────────────────────────────
+        Results Summary         
+┌────────────┬─────────────────┐
+│     ⚔️      │ Endpoints Count │
+├────────────┼─────────────────┤
+│   errors   │ 0               │
+│ data_leaks │ 21              │
+│   immune   │ 144             │
+│ vulnerable │ 2               │
+└────────────┴─────────────────┘
+
+D:\api-vuln-scanner\.venv-offat\Lib\site-packages\offat\http.py:109: RuntimeWarning: This AsyncLimiter instance is being re-used across loops. Please create a new limiter per event loop as re-use can lead to undefined behaviour.
+  async with self._limiter:

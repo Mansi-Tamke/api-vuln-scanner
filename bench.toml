@@ -1,0 +1,103 @@
+# Configuration for the Module 4 comparative benchmark.
+#
+# scanner.toml says how to scan one target. This file says which tools are
+# being compared, against which targets, and under what conditions. Every
+# figure in the results chapter is traceable to this file.
+
+[run]
+# Where normalised runs, scores and tables are written. Unlike results/,
+# this directory IS version-controlled: it is the evidence behind the
+# results chapter, and evidence that only exists on one laptop is not
+# evidence.
+output_dir = "bench_results"
+# Scanners are not perfectly deterministic. Repeating each run and reporting
+# the spread is the difference between "my tool found 3 flaws" and "my tool
+# found 3 flaws on every one of 5 runs".
+repeats = 5
+request_timeout = 10.0
+# Several entrants issue DELETE requests and the testbed holds its documents
+# in memory, so a tool can leave the target in a different state than it
+# found it. Left empty, the harness verifies the fixture before every
+# measurement and STOPS on damage. Set it to a command that restores the
+# target -- for example "docker compose restart testbed" -- and the harness
+# repairs and re-checks instead of halting.
+reset_command = ""
+reset_wait_seconds = 30.0
+
+# ---------------------------------------------------------------------------
+# Targets
+# ---------------------------------------------------------------------------
+# base_url            how THIS machine reaches the target (Python, browser)
+# container_base_url  how a CONTAINER reaches the same target. Inside a
+#                     container, 127.0.0.1 is the container itself, so a
+#                     containerised tool aimed at 127.0.0.1:8010 scans
+#                     nothing and reports a clean bill of health -- output
+#                     indistinguishable from a genuinely secure target.
+#                     Docker Desktop exposes the host as
+#                     host.docker.internal.
+
+[[targets]]
+name = "testbed"
+description = "Module 1 vulnerable API testbed with paired secure controls"
+base_url = "http://127.0.0.1:8010"
+container_base_url = "http://host.docker.internal:8010"
+openapi_path = "/openapi.json"
+health_path = "/health"
+ground_truth = "ground_truth.json"
+
+[[targets]]
+name = "vampi"
+description = "VAmPI -- third-party vulnerable REST API, external validity (step 4.11)"
+base_url = "http://127.0.0.1:5001"
+container_base_url = "http://host.docker.internal:5001"
+openapi_path = "/openapi.json"
+health_path = "/"
+ground_truth = "bench/ground_truth_vampi.json"
+enabled = false
+
+# ---------------------------------------------------------------------------
+# Entrants
+# ---------------------------------------------------------------------------
+# scored = false means the tool appears in the comparative analysis but not
+# in the accuracy table, with the reason stated. enabled = false means its
+# adapter has not been written yet.
+
+[[tools]]
+name = "scanner"
+description = "This project's scanner. Baseline row: the harness must reproduce Module 2's measured figures exactly, or the harness is wrong (step 4.4)."
+kind = "native"
+scored = true
+
+[[tools]]
+name = "zap"
+description = "OWASP ZAP. General-purpose DAST, the expected baseline. Run authenticated with the OpenAPI spec imported, so a zero result reflects the tool's design and not its configuration (step 4.5)."
+kind = "container"
+image = "ghcr.io/zaproxy/zaproxy:stable"
+scored = true
+
+[[tools]]
+name = "offat"
+description = "OWASP OFFAT, out of the box: spec plus credentials and nothing else. Purpose-built API security tester shipping a BOLA check -- the fair head-to-head (step 4.6)."
+kind = "python"
+scored = true
+
+[[tools]]
+name = "offat-assisted"
+description = "OWASP OFFAT with a two-actor test-data configuration, which is the only way its Broken Access Control test runs at all. The most favourable configuration it can be given; reporting only the default run would understate it (step 4.6)."
+kind = "python"
+scored = true
+
+[[tools]]
+name = "schemathesis"
+description = "Schemathesis. Property-based testing driven from the OpenAPI spec: high attack-surface coverage, no notion of authorization logic (step 4.7)."
+kind = "container"
+image = "schemathesis/schemathesis:stable"
+scored = true
+enabled = false
+
+[[tools]]
+name = "burp-community"
+description = "Burp Suite Community Edition. NOT scored: Community Edition ships no automated scanner, so a zero from it would measure the licence tier rather than the tool. Assessed on capability and measured manual time-to-find instead (step 4.8)."
+kind = "manual"
+scored = false
+enabled = false

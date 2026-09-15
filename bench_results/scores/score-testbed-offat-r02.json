@@ -1,0 +1,180 @@
+{
+  "score_schema_version": "1.0",
+  "tool": "offat",
+  "tool_version": "offat 0.19.4",
+  "target": "testbed",
+  "repeat": 2,
+  "manifest_version": "1.0",
+  "coverage_source": "assumed-complete",
+  "as_run": {
+    "true_positives": 1,
+    "false_positives": 0,
+    "true_negatives": 3,
+    "false_negatives": 2,
+    "precision": 1.0,
+    "recall": 0.3333,
+    "f1": 0.5,
+    "accuracy": 0.6667,
+    "false_positive_rate": 0.0
+  },
+  "detection_only": {
+    "true_positives": 1,
+    "false_positives": 0,
+    "true_negatives": 3,
+    "false_negatives": 2,
+    "precision": 1.0,
+    "recall": 0.3333,
+    "f1": 0.5,
+    "accuracy": 0.6667,
+    "false_positive_rate": 0.0
+  },
+  "by_class": {
+    "as_run": {
+      "BOLA": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_negatives": 1,
+        "false_negatives": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": null,
+        "accuracy": 0.5,
+        "false_positive_rate": 0.0
+      },
+      "BFLA": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_negatives": 2,
+        "false_negatives": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6667,
+        "accuracy": 0.75,
+        "false_positive_rate": 0.0
+      }
+    },
+    "detection_only": {
+      "BOLA": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_negatives": 1,
+        "false_negatives": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": null,
+        "accuracy": 0.5,
+        "false_positive_rate": 0.0
+      },
+      "BFLA": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_negatives": 2,
+        "false_negatives": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6667,
+        "accuracy": 0.75,
+        "false_positive_rate": 0.0
+      }
+    }
+  },
+  "findings_considered": {
+    "graded_authorization": 1,
+    "other_class": 1,
+    "authorization_off_map": 1,
+    "unmapped_endpoint": 0,
+    "total_reported": 3
+  },
+  "efficiency": {
+    "duration_seconds": 3.606,
+    "requests_issued": 146,
+    "requests_per_true_positive": 146.0
+  },
+  "endpoints": [
+    {
+      "endpoint_key": "GET /vulnerable/documents/{document_id}",
+      "label": "vulnerable",
+      "vulnerability_class": "BOLA",
+      "reported": false,
+      "tested": true,
+      "outcome": "FN",
+      "note": "probed, but no finding was raised"
+    },
+    {
+      "endpoint_key": "GET /secure/documents/{document_id}",
+      "label": "secure",
+      "vulnerability_class": "BOLA",
+      "reported": false,
+      "tested": true,
+      "outcome": "TN",
+      "note": "probed and correctly cleared"
+    },
+    {
+      "endpoint_key": "GET /vulnerable/admin/users",
+      "label": "vulnerable",
+      "vulnerability_class": "BFLA",
+      "reported": true,
+      "tested": true,
+      "outcome": "TP",
+      "note": "flaw correctly reported"
+    },
+    {
+      "endpoint_key": "GET /secure/admin/users",
+      "label": "secure",
+      "vulnerability_class": "BFLA",
+      "reported": false,
+      "tested": true,
+      "outcome": "TN",
+      "note": "probed and correctly cleared"
+    },
+    {
+      "endpoint_key": "DELETE /vulnerable/admin/documents/{document_id}",
+      "label": "vulnerable",
+      "vulnerability_class": "BFLA",
+      "reported": false,
+      "tested": true,
+      "outcome": "FN",
+      "note": "probed, but no finding was raised"
+    },
+    {
+      "endpoint_key": "DELETE /secure/admin/documents/{document_id}",
+      "label": "secure",
+      "vulnerability_class": "BFLA",
+      "reported": false,
+      "tested": true,
+      "outcome": "TN",
+      "note": "probed and correctly cleared"
+    }
+  ],
+  "disclosures": {
+    "other_class_findings": [
+      {
+        "endpoint_key": "POST /auth/login",
+        "method": "POST",
+        "path_template": "/auth/login",
+        "raw_endpoint": "http://127.0.0.1:8010/auth/login",
+        "vulnerability_class": null,
+        "native_id": "401",
+        "native_name": "Data Exposure",
+        "severity": null,
+        "confidence": null,
+        "has_evidence": true
+      }
+    ],
+    "unscored_authorization_findings": [
+      {
+        "endpoint_key": "GET /auth/me",
+        "method": "GET",
+        "path_template": "/auth/me",
+        "raw_endpoint": "http://127.0.0.1:8010/auth/me",
+        "vulnerability_class": "BFLA",
+        "native_id": "200",
+        "native_name": "Missing Authentication Test with Fuzzed Params",
+        "severity": null,
+        "confidence": null,
+        "has_evidence": true
+      }
+    ],
+    "unmapped_findings": []
+  }
+}

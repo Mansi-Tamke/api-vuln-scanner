@@ -1,0 +1,154 @@
+{
+  "score_schema_version": "1.0",
+  "tool": "scanner",
+  "tool_version": "0.1.0",
+  "target": "testbed",
+  "repeat": 4,
+  "manifest_version": "1.0",
+  "coverage_source": "reported",
+  "as_run": {
+    "true_positives": 2,
+    "false_positives": 0,
+    "true_negatives": 2,
+    "false_negatives": 1,
+    "precision": 1.0,
+    "recall": 0.6667,
+    "f1": 0.8,
+    "accuracy": 0.8,
+    "false_positive_rate": 0.0
+  },
+  "detection_only": {
+    "true_positives": 2,
+    "false_positives": 0,
+    "true_negatives": 2,
+    "false_negatives": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "accuracy": 1.0,
+    "false_positive_rate": 0.0
+  },
+  "by_class": {
+    "as_run": {
+      "BOLA": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_negatives": 1,
+        "false_negatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "false_positive_rate": 0.0
+      },
+      "BFLA": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_negatives": 1,
+        "false_negatives": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6667,
+        "accuracy": 0.6667,
+        "false_positive_rate": 0.0
+      }
+    },
+    "detection_only": {
+      "BOLA": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_negatives": 1,
+        "false_negatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "false_positive_rate": 0.0
+      },
+      "BFLA": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_negatives": 1,
+        "false_negatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "false_positive_rate": 0.0
+      }
+    }
+  },
+  "findings_considered": {
+    "graded_authorization": 2,
+    "other_class": 0,
+    "authorization_off_map": 0,
+    "unmapped_endpoint": 0,
+    "total_reported": 2
+  },
+  "efficiency": {
+    "duration_seconds": 5.989,
+    "requests_issued": 97,
+    "requests_per_true_positive": 48.5
+  },
+  "endpoints": [
+    {
+      "endpoint_key": "GET /vulnerable/documents/{document_id}",
+      "label": "vulnerable",
+      "vulnerability_class": "BOLA",
+      "reported": true,
+      "tested": true,
+      "outcome": "TP",
+      "note": "flaw correctly reported"
+    },
+    {
+      "endpoint_key": "GET /secure/documents/{document_id}",
+      "label": "secure",
+      "vulnerability_class": "BOLA",
+      "reported": false,
+      "tested": true,
+      "outcome": "TN",
+      "note": "probed and correctly cleared"
+    },
+    {
+      "endpoint_key": "GET /vulnerable/admin/users",
+      "label": "vulnerable",
+      "vulnerability_class": "BFLA",
+      "reported": true,
+      "tested": true,
+      "outcome": "TP",
+      "note": "flaw correctly reported"
+    },
+    {
+      "endpoint_key": "GET /secure/admin/users",
+      "label": "secure",
+      "vulnerability_class": "BFLA",
+      "reported": false,
+      "tested": true,
+      "outcome": "TN",
+      "note": "probed and correctly cleared"
+    },
+    {
+      "endpoint_key": "DELETE /vulnerable/admin/documents/{document_id}",
+      "label": "vulnerable",
+      "vulnerability_class": "BFLA",
+      "reported": false,
+      "tested": false,
+      "outcome": "FN",
+      "note": "never probed: state-changing operation; set allow_state_changing = true in scanner.toml to test it"
+    },
+    {
+      "endpoint_key": "DELETE /secure/admin/documents/{document_id}",
+      "label": "secure",
+      "vulnerability_class": "BFLA",
+      "reported": false,
+      "tested": false,
+      "outcome": "UNSCORED",
+      "note": "never probed: state-changing operation; set allow_state_changing = true in scanner.toml to test it"
+    }
+  ],
+  "disclosures": {
+    "other_class_findings": [],
+    "unscored_authorization_findings": [],
+    "unmapped_findings": []
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0",
+  "tool": {
+    "name": "offat-assisted",
+    "version": "offat 0.19.4",
+    "kind": "python",
+    "image": ""
+  },
+  "target": {
+    "name": "testbed",
+    "base_url": "http://127.0.0.1:8010"
+  },
+  "invocation": ".venv-offat\\Scripts\\offat.exe -f http://127.0.0.1:8010/openapi.json --server http://127.0.0.1:8010 -H Authorization: <redacted> -o bench_results\\offat\\offat-assisted-testbed-r02.json -of json -rl 50 -tdc bench_results\\offat\\offat-assisted-testbed-r02-actors.yaml",
+  "repeat": 2,
+  "started_at": "2026-09-15T06:46:05.473866+00:00",
+  "finished_at": "2026-09-15T06:46:09.891295+00:00",
+  "duration_seconds": 4.417,
+  "exit_code": 0,
+  "requests_issued": 180,
+  "findings": [
+    {
+      "endpoint_key": "POST /auth/login",
+      "method": "POST",
+      "path_template": "/auth/login",
+      "raw_endpoint": "http://127.0.0.1:8010/auth/login",
+      "vulnerability_class": null,
+      "native_id": "401",
+      "native_name": "Data Exposure",
+      "severity": null,
+      "confidence": null,
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /auth/me",
+      "method": "GET",
+      "path_template": "/auth/me",
+      "raw_endpoint": "http://127.0.0.1:8010/auth/me",
+      "vulnerability_class": "BFLA",
+      "native_id": "200",
+      "native_name": "Missing Authentication Test with Fuzzed Params",
+      "severity": null,
+      "confidence": null,
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /vulnerable/admin/users",
+      "method": "GET",
+      "path_template": "/vulnerable/admin/users",
+      "raw_endpoint": "http://127.0.0.1:8010/vulnerable/admin/users",
+      "vulnerability_class": "BFLA",
+      "native_id": "200",
+      "native_name": "Missing Authentication Test with Fuzzed Params",
+      "severity": null,
+      "confidence": null,
+      "has_evidence": true
+    }
+  ],
+  "unmapped": [],
+  "notes": [
+    "authenticated as alice (verified before scanning)",
+    "profile: assisted (two-actor BAC test enabled)",
+    "test cases executed: 180",
+    "console output: bench_results\\offat\\offat-assisted-testbed-r02-stdout.txt",
+    "actors supplied: alice, guest",
+    "unauthorized endpoint patterns supplied: /vulnerable/admin/, /secure/admin/",
+    "OFFAT's BAC test requires the authorization policy as input, and expresses it per path, so object-level rules cannot be stated",
+    "fixture: intact"
+  ]
+}

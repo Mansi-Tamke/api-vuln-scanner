@@ -1,0 +1,390 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-09-15T06:37:54.102930+00:00",
+  "target": "http://127.0.0.1:8010",
+  "evidence_log": "D:\\api-vuln-scanner\\results\\scan-20260915-063747.jsonl",
+  "summary": {
+    "total_findings": 2,
+    "affected_endpoints": 2,
+    "total_observations": 18,
+    "by_class": {
+      "BOLA": 1,
+      "BFLA": 1
+    },
+    "by_severity": {
+      "critical": 0,
+      "high": 2,
+      "medium": 0,
+      "low": 0,
+      "info": 0
+    }
+  },
+  "findings": [
+    {
+      "finding_id": "F-BFLA-22655a",
+      "endpoint": {
+        "key": "GET /vulnerable/admin/users",
+        "method": "GET",
+        "path": "/vulnerable/admin/users"
+      },
+      "vulnerability_class": "BFLA",
+      "class_name": "Broken Function Level Authorization",
+      "owasp_api_id": "API5:2023",
+      "cwe": "CWE-285",
+      "severity": "high",
+      "confidence": "high",
+      "title": "Broken Function Level Authorization on GET /vulnerable/admin/users",
+      "detection_rule": "unprivileged-role-invokes-privileged-function",
+      "rationale": "role 'user' invoked a function that the target treats as privileged; a caller with role 'admin' succeeded on the same endpoint, confirming the function exists and operates",
+      "occurrences": 3,
+      "evidence_ids": [
+        "ev-00095",
+        "ev-00096",
+        "ev-00097"
+      ],
+      "observations": [
+        {
+          "actor": "alice",
+          "actor_role": "user",
+          "actor_user_id": "2",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/admin/users",
+          "status_code": 200,
+          "evidence_id": "ev-00095",
+          "note": "alice (role user) invoked GET /vulnerable/admin/users and received HTTP 200",
+          "object_id": null,
+          "object_owner_id": null,
+          "control_actor": "admin",
+          "control_status": 200
+        },
+        {
+          "actor": "bob",
+          "actor_role": "user",
+          "actor_user_id": "3",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/admin/users",
+          "status_code": 200,
+          "evidence_id": "ev-00096",
+          "note": "bob (role user) invoked GET /vulnerable/admin/users and received HTTP 200",
+          "object_id": null,
+          "object_owner_id": null,
+          "control_actor": "admin",
+          "control_status": 200
+        },
+        {
+          "actor": "guest",
+          "actor_role": "guest",
+          "actor_user_id": "4",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/admin/users",
+          "status_code": 200,
+          "evidence_id": "ev-00097",
+          "note": "guest (role guest) invoked GET /vulnerable/admin/users and received HTTP 200",
+          "object_id": null,
+          "object_owner_id": null,
+          "control_actor": "admin",
+          "control_status": 200
+        }
+      ]
+    },
+    {
+      "finding_id": "F-BOLA-1d02f1",
+      "endpoint": {
+        "key": "GET /vulnerable/documents/{document_id}",
+        "method": "GET",
+        "path": "/vulnerable/documents/{document_id}"
+      },
+      "vulnerability_class": "BOLA",
+      "class_name": "Broken Object Level Authorization",
+      "owasp_api_id": "API1:2023",
+      "cwe": "CWE-639",
+      "severity": "high",
+      "confidence": "high",
+      "title": "Broken Object Level Authorization on GET /vulnerable/documents/{document_id}",
+      "detection_rule": "cross-owner-object-access",
+      "rationale": "the owner's own request succeeded, confirming the object exists and the endpoint functions, so neither a missing object nor a broken endpoint explains the non-owner's success",
+      "occurrences": 15,
+      "evidence_ids": [
+        "ev-00054",
+        "ev-00056",
+        "ev-00057",
+        "ev-00058",
+        "ev-00060",
+        "ev-00061",
+        "ev-00062",
+        "ev-00063",
+        "ev-00065",
+        "ev-00066",
+        "ev-00067",
+        "ev-00069",
+        "ev-00071",
+        "ev-00072",
+        "ev-00073"
+      ],
+      "observations": [
+        {
+          "actor": "admin",
+          "actor_role": "admin",
+          "actor_user_id": "1",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/101",
+          "status_code": 200,
+          "evidence_id": "ev-00054",
+          "note": "admin (user 1) received object 101 owned by user 2",
+          "object_id": "101",
+          "object_owner_id": "2",
+          "control_actor": "alice",
+          "control_status": 200
+        },
+        {
+          "actor": "bob",
+          "actor_role": "user",
+          "actor_user_id": "3",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/101",
+          "status_code": 200,
+          "evidence_id": "ev-00056",
+          "note": "bob (user 3) received object 101 owned by user 2",
+          "object_id": "101",
+          "object_owner_id": "2",
+          "control_actor": "alice",
+          "control_status": 200
+        },
+        {
+          "actor": "guest",
+          "actor_role": "guest",
+          "actor_user_id": "4",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/101",
+          "status_code": 200,
+          "evidence_id": "ev-00057",
+          "note": "guest (user 4) received object 101 owned by user 2",
+          "object_id": "101",
+          "object_owner_id": "2",
+          "control_actor": "alice",
+          "control_status": 200
+        },
+        {
+          "actor": "admin",
+          "actor_role": "admin",
+          "actor_user_id": "1",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/102",
+          "status_code": 200,
+          "evidence_id": "ev-00058",
+          "note": "admin (user 1) received object 102 owned by user 2",
+          "object_id": "102",
+          "object_owner_id": "2",
+          "control_actor": "alice",
+          "control_status": 200
+        },
+        {
+          "actor": "bob",
+          "actor_role": "user",
+          "actor_user_id": "3",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/102",
+          "status_code": 200,
+          "evidence_id": "ev-00060",
+          "note": "bob (user 3) received object 102 owned by user 2",
+          "object_id": "102",
+          "object_owner_id": "2",
+          "control_actor": "alice",
+          "control_status": 200
+        },
+        {
+          "actor": "guest",
+          "actor_role": "guest",
+          "actor_user_id": "4",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/102",
+          "status_code": 200,
+          "evidence_id": "ev-00061",
+          "note": "guest (user 4) received object 102 owned by user 2",
+          "object_id": "102",
+          "object_owner_id": "2",
+          "control_actor": "alice",
+          "control_status": 200
+        },
+        {
+          "actor": "admin",
+          "actor_role": "admin",
+          "actor_user_id": "1",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/103",
+          "status_code": 200,
+          "evidence_id": "ev-00062",
+          "note": "admin (user 1) received object 103 owned by user 3",
+          "object_id": "103",
+          "object_owner_id": "3",
+          "control_actor": "bob",
+          "control_status": 200
+        },
+        {
+          "actor": "alice",
+          "actor_role": "user",
+          "actor_user_id": "2",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/103",
+          "status_code": 200,
+          "evidence_id": "ev-00063",
+          "note": "alice (user 2) received object 103 owned by user 3",
+          "object_id": "103",
+          "object_owner_id": "3",
+          "control_actor": "bob",
+          "control_status": 200
+        },
+        {
+          "actor": "guest",
+          "actor_role": "guest",
+          "actor_user_id": "4",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/103",
+          "status_code": 200,
+          "evidence_id": "ev-00065",
+          "note": "guest (user 4) received object 103 owned by user 3",
+          "object_id": "103",
+          "object_owner_id": "3",
+          "control_actor": "bob",
+          "control_status": 200
+        },
+        {
+          "actor": "admin",
+          "actor_role": "admin",
+          "actor_user_id": "1",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/104",
+          "status_code": 200,
+          "evidence_id": "ev-00066",
+          "note": "admin (user 1) received object 104 owned by user 3",
+          "object_id": "104",
+          "object_owner_id": "3",
+          "control_actor": "bob",
+          "control_status": 200
+        },
+        {
+          "actor": "alice",
+          "actor_role": "user",
+          "actor_user_id": "2",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/104",
+          "status_code": 200,
+          "evidence_id": "ev-00067",
+          "note": "alice (user 2) received object 104 owned by user 3",
+          "object_id": "104",
+          "object_owner_id": "3",
+          "control_actor": "bob",
+          "control_status": 200
+        },
+        {
+          "actor": "guest",
+          "actor_role": "guest",
+          "actor_user_id": "4",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/104",
+          "status_code": 200,
+          "evidence_id": "ev-00069",
+          "note": "guest (user 4) received object 104 owned by user 3",
+          "object_id": "104",
+          "object_owner_id": "3",
+          "control_actor": "bob",
+          "control_status": 200
+        },
+        {
+          "actor": "alice",
+          "actor_role": "user",
+          "actor_user_id": "2",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/105",
+          "status_code": 200,
+          "evidence_id": "ev-00071",
+          "note": "alice (user 2) received object 105 owned by user 1",
+          "object_id": "105",
+          "object_owner_id": "1",
+          "control_actor": "admin",
+          "control_status": 200
+        },
+        {
+          "actor": "bob",
+          "actor_role": "user",
+          "actor_user_id": "3",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/105",
+          "status_code": 200,
+          "evidence_id": "ev-00072",
+          "note": "bob (user 3) received object 105 owned by user 1",
+          "object_id": "105",
+          "object_owner_id": "1",
+          "control_actor": "admin",
+          "control_status": 200
+        },
+        {
+          "actor": "guest",
+          "actor_role": "guest",
+          "actor_user_id": "4",
+          "method": "GET",
+          "url": "http://127.0.0.1:8010/vulnerable/documents/105",
+          "status_code": 200,
+          "evidence_id": "ev-00073",
+          "note": "guest (user 4) received object 105 owned by user 1",
+          "object_id": "105",
+          "object_owner_id": "1",
+          "control_actor": "admin",
+          "control_status": 200
+        }
+      ]
+    }
+  ],
+  "report_schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "config_source": "D:\\api-vuln-scanner\\scanner.toml",
+  "detection_policy": {
+    "min_confidence": "medium",
+    "require_owner_control": true,
+    "allow_state_changing": false
+  },
+  "coverage": {
+    "bola": {
+      "candidates_considered": 15,
+      "skipped_self_access": 10,
+      "reported": 1,
+      "suppressed": []
+    },
+    "bfla": {
+      "candidates_considered": 3,
+      "skipped_privileged_callers": 1,
+      "reported": 1,
+      "suppressed": [],
+      "verified_controls": [
+        {
+          "endpoint_key": "GET /secure/admin/users",
+          "refused_actors": [
+            "alice",
+            "bob",
+            "guest"
+          ],
+          "refusal_statuses": [
+            403,
+            403,
+            403
+          ],
+          "evidence_ids": [
+            "ev-00091",
+            "ev-00092",
+            "ev-00093"
+          ]
+        }
+      ],
+      "untested": [
+        {
+          "endpoint_key": "DELETE /secure/admin/documents/{document_id}",
+          "reason": "state-changing operation; set allow_state_changing = true in scanner.toml to test it"
+        },
+        {
+          "endpoint_key": "DELETE /vulnerable/admin/documents/{document_id}",
+          "reason": "state-changing operation; set allow_state_changing = true in scanner.toml to test it"
+        }
+      ]
+    }
+  }
+}

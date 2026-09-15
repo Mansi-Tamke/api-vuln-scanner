@@ -1,0 +1,15 @@
+# Extra dependencies for the Module 4 comparative benchmark.
+#
+# Kept separate from requirements.txt so the scanner and platform can be
+# installed without pulling in a plotting stack, and so a reader can see at
+# a glance that the benchmark adds exactly one dependency beyond what the
+# project already used.
+#
+# OFFAT is deliberately NOT listed here. It pins its own aiohttp, pyyaml and
+# jsonschema versions, so it is installed into a separate environment:
+#     python -m venv .venv-offat
+#     .venv-offat\Scripts\python.exe -m pip install offat==0.19.4
+#
+# OWASP ZAP runs from a pinned container image named in bench.toml and needs
+# no Python package at all.
+matplotlib>=3.8

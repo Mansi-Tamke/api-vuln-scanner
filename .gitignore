@@ -5,8 +5,11 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 
-# --- Virtual environment (rebuilt from requirements.txt, never committed) ---
+# --- Virtual environments (rebuilt from requirements, never committed) ---
+# .venv/ does not match .venv-offat/, which is the isolated environment the
+# Module 4 benchmark installs OFFAT into. It must be listed separately.
 .venv/
+.venv-offat/
 venv/
 
 # --- Secrets and local config ---
@@ -40,6 +43,13 @@ results/
 # --- Generated reports (regenerable from the database; not source) ---
 *.pdf
 report-scan-*.html
+
+# --- Module 4 benchmark evidence: DELIBERATELY TRACKED ---
+# bench_results/ is the evidence behind the results chapter and is committed,
+# unlike results/ above. The negation below keeps the *.pdf rule from
+# swallowing anything the benchmark writes there.
+!bench_results/
+!bench_results/**
 
 # --- Playwright browser cache ---
 .playwright/

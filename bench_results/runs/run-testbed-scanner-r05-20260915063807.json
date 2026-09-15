@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0",
+  "tool": {
+    "name": "scanner",
+    "version": "0.1.0",
+    "kind": "native",
+    "image": ""
+  },
+  "target": {
+    "name": "testbed",
+    "base_url": "http://127.0.0.1:8010"
+  },
+  "invocation": "D:\\api-vuln-scanner\\.venv\\Scripts\\python.exe -m scanner scan --config scanner.toml --output bench_results\\native\\report-scanner-testbed-r05.json",
+  "repeat": 5,
+  "started_at": "2026-09-15T06:38:07.501721+00:00",
+  "finished_at": "2026-09-15T06:38:13.340909+00:00",
+  "duration_seconds": 5.839,
+  "exit_code": 1,
+  "requests_issued": 97,
+  "findings": [
+    {
+      "endpoint_key": "GET /vulnerable/admin/users",
+      "method": "GET",
+      "path_template": "/vulnerable/admin/users",
+      "raw_endpoint": "GET /vulnerable/admin/users",
+      "vulnerability_class": "BFLA",
+      "native_id": "F-BFLA-22655a",
+      "native_name": "Broken Function Level Authorization on GET /vulnerable/admin/users",
+      "severity": "high",
+      "confidence": "high",
+      "has_evidence": true
+    },
+    {
+      "endpoint_key": "GET /vulnerable/documents/{document_id}",
+      "method": "GET",
+      "path_template": "/vulnerable/documents/{document_id}",
+      "raw_endpoint": "GET /vulnerable/documents/{document_id}",
+      "vulnerability_class": "BOLA",
+      "native_id": "F-BOLA-1d02f1",
+      "native_name": "Broken Object Level Authorization on GET /vulnerable/documents/{document_id}",
+      "severity": "high",
+      "confidence": "high",
+      "has_evidence": true
+    }
+  ],
+  "unmapped": [],
+  "notes": [
+    "native report: bench_results\\native\\report-scanner-testbed-r05.json",
+    "evidence log: D:\\api-vuln-scanner\\results\\scan-20260915-063807.jsonl",
+    "detection policy: {\"allow_state_changing\": false, \"min_confidence\": \"medium\", \"require_owner_control\": true}",
+    "fixture: intact"
+  ]
+}
